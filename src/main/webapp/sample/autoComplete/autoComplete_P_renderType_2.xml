@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] renderType" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261130" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// 담당 범위 : native 의 편집 모드 전환(editModeEvent·listModeOnFocus 무시)과 입력창·아이템 리스트창의 화살표키·Tab 키 동작
+// 렌더링 요소·속성·클래스 구조는 autoComplete_P_renderType_1.xml 에서 담당
+scwin.tData = {
+    "description" : "[autoComplete > P > renderType]<br/>AutoComplete 컴포넌트가 렌더링되는 방식을 설정합니다.",
+    "validation" : [
+        "native 설정 시, editModeEvent 속성값과 관계없이 컴포넌트가 포커스를 받으면 편집 모드로 전환되며 listModeOnFocus 속성은 무시됩니다.",
+        "native 설정 시, 편집 모드의 입력창에서는 화살표키로 아이템을 선택할 수 없으며, 아이템 리스트창이 열린 상태에서 Tab 키를 누르면 첫번째 아이템으로 포커스가 이동합니다.",
+        "native 설정 시, 아이템 리스트창에서는 화살표키로 아이템을 이동하며, Tab 키를 누르면 아이템 리스트창이 닫히고 화살표 버튼으로 포커스가 이동합니다."
+    ]
+}
+
+// 컴포넌트에 설정된 아이템 (Se 입력 시 Seoul, Seoul Station 이 검색되도록 구성)
+scwin.arrCity = [
+    { "label" : "Seoul", "value" : "SEL" },
+    { "label" : "Seoul Station", "value" : "SST" },
+    { "label" : "New Seoul", "value" : "NSL" },
+    { "label" : "Busan", "value" : "PUS" },
+    { "label" : "Jeju", "value" : "CJU" }
+];
+
+// 상태 확인 버튼 mousedown 시점의 상태 문자열
+scwin.gVar = { "stateInfo" : "" };
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : renderType=native, editModeEvent=onclick, listModeOnFocus=showAll (무시되는지 확인하기 위해 편집 모드·리스트창 표시가 달라지는 값으로 설정)
+    con_renderType.setValue("native");
+    con_editModeEvent.setValue("onclick");
+    con_listModeOnFocus.setValue("showAll");
+
+    // 상태 확인 버튼을 누르면 포커스가 버튼으로 옮겨가고 리스트창이 닫히므로 mousedown capture 단계에서 상태를 기록
+    btn_getState.render.addEventListener("mousedown", scwin.captureState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 컴포넌트 있으면 삭제
+    if (typeof label1 !== 'undefined') {
+        label1.remove();
+    }
+
+    if (typeof input_prev !== 'undefined') {
+        input_prev.remove();
+    }
+
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- 위쪽 "이전 입력" 입력창은 Tab 출발점, 아래쪽이 테스트 대상 AutoComplete (아이템 : Seoul, Seoul Station, New Seoul, Busan, Jeju)\n- 상태 확인을 누르면 포커스가 버튼으로 옮겨가므로 절차마다 처음부터 다시 진행\n[절차]\n1. "이전 입력" 입력창 클릭 -> Tab 키 -> 상태 확인 / AutoComplete 입력창 클릭 -> 상태 확인\n2. AutoComplete 입력창 클릭 -> 아래 화살표키 -> 상태 확인\n3. AutoComplete 입력창 클릭 -> 입력값 모두 지우고 Se 입력 -> Tab 키 -> 상태 확인\n4. 3번의 Tab 키 이후 아래 화살표키 -> 상태 확인\n5. 4번의 아래 화살표키 이후 Tab 키 -> 상태 확인\n[확인] 상태 확인의 편집 모드 / 리스트창 / 포커스"', '', 'label1');
+
+    scwin.gVar.stateInfo = "";
+
+    // Tab 이동 출발점
+    await $c.gcm.createBasicInput('', '', 'input_prev');
+    input_prev.setValue("이전 입력");
+
+    // 미설정 옵션은 속성 자체를 넣지 않는다 (createCList 가 빈값 키 제외)
+    let properties = {
+        renderType : con_renderType.getValue(),
+        editModeEvent : con_editModeEvent.getValue(),
+        listModeOnFocus : con_listModeOnFocus.getValue()
+    }
+
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    scwin.arrCity.forEach(function (item) {
+        strTarget += '<w2:item><w2:label>' + item.label + '</w2:label><w2:value>' + item.value + '</w2:value></w2:item>';
+    });
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 포커스를 가진 요소를 화면 기준 이름으로 변환
+scwin.getFocusName = function (elem) {
+    let strID = elem ? elem.id : "";
+    if (strID === target1.id + "_input") {
+        return "입력창";
+    }
+    if (strID === target1.id + "_arrow") {
+        return "화살표 버튼";
+    }
+    if (strID === target1.id) {
+        return "컴포넌트";
+    }
+    let itemElem = elem ? elem.closest("[id='" + target1.id + "_itemTable'] li, [id='" + target1.id + "_itemTable'] tr") : null;
+    if (itemElem) {
+        return "아이템(" + itemElem.textContent.trim() + ")";
+    }
+    if (strID === target1.id + "_itemTable") {
+        return "리스트창";
+    }
+    return elem ? elem.tagName : "";
+};
+
+
+
+// 버튼 mousedown 시점(포커스가 버튼으로 옮겨가기 전)의 상태 기록
+//  - 편집 모드 : 값 표시 영역이 숨겨지고 입력창이 표시된 상태
+//  - 리스트창 : 아이템 리스트창이 화면에 표시되면 표시된 아이템 목록, 아니면 닫힘
+//  - 포커스 : document.activeElement 를 입력창 / 화살표 버튼 / 아이템(Label) 등으로 표시
+scwin.captureState = function (e) {
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+    let inputElem = document.querySelector("[id='" + target1.id + "_input']");
+    let labelElem = document.querySelector("[id='" + target1.id + "_label']");
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+
+    let bEditMode = inputElem.offsetWidth > 0 && labelElem.offsetWidth === 0;
+
+    let strList = "닫힘";
+    if (itemTableElem) {
+        let objStyle = getComputedStyle(itemTableElem);
+        if (objStyle.display !== "none" && objStyle.visibility !== "hidden" && itemTableElem.offsetHeight > 0) {
+            // renderType 에 따라 아이템이 tr 또는 li 로 렌더링되므로 둘 다 수집 (숨겨진 아이템 제외)
+            let arrItem = [];
+            let itemList = itemTableElem.querySelectorAll("tr, li");
+            for (let i = 0; i < itemList.length; i++) {
+                if (itemList[i].offsetHeight > 0) {
+                    arrItem.push(itemList[i].textContent.trim());
+                }
+            }
+            strList = arrItem.join(", ");
+        }
+    }
+
+    scwin.gVar.stateInfo = "편집 모드 : " + bEditMode + " / 리스트창 : " + strList + " / 포커스 : " + scwin.getFocusName(document.activeElement);
+};
+
+
+
+// Tab 포커스·입력창 클릭·화살표키·Tab 키 조작 후 상태 출력 (validation 1 ~ 3)
+scwin.btn_getState_onclick = function (e) {
+    wf_body_bottom.getObj("scwin").setReturnValue(scwin.gVar.stateInfo);
+    scwin.gVar.stateInfo = "";
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="renderType" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_renderType" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[component]]></xf:label>
+												<xf:value><![CDATA[component]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[native]]></xf:label>
+												<xf:value><![CDATA[native]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="editModeEvent" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_editModeEvent" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[onclick]]></xf:label>
+												<xf:value><![CDATA[onclick]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[onfocus]]></xf:label>
+												<xf:value><![CDATA[onfocus]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="listModeOnFocus" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_listModeOnFocus" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[showMatched]]></xf:label>
+												<xf:value><![CDATA[showMatched]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[showAll]]></xf:label>
+												<xf:value><![CDATA[showAll]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[hide]]></xf:label>
+												<xf:value><![CDATA[hide]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getState_onclick" id="btn_getState" label="상태 확인" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

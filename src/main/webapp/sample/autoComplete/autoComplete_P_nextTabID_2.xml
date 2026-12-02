@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] nextTabID" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261130" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[scwin.gVar = {
+    "cRenderType" : "",
+    "cAccessibility" : "",
+    "cEditEnterReturn" : "",
+    "cNextTabByEnter" : "",
+}
+
+// 포커스 이동 관측 대상
+scwin.arrCompID = ["startcomp", "target1", "input2", "button2"];
+
+
+
+// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[autoComplete > P > nextTabID]<br/>Tab 키로 포커스 이동 시 포커스가 이동될 다음 컴포넌트의 ID 를 설정합니다.",
+    "validation" : [
+        "nextTabByEnter='true' 이면 Enter 키 입력으로 포커스가 이동합니다.",
+        "renderType='native' 이거나 accessibility='true' 이면 입력창에 포커스가 있을때 Tab 키 입력 시 nextTabID 속성은 무시되고 일반적인 tabIndex 규칙을 따릅니다.",
+        "oneditenter 이벤트에서 false 를 리턴할 경우 nextTabID 속성은 무시됩니다.",
+    ]
+}
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 정적 select1(gdl_boolean) 기본값 : 미설정
+    con_accessibility.setValue("1");
+    con_nextTabByEnter.setValue("1");
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Tab / Enter 입력 후 포커스 위치 출력 (엔진의 nextTabID 이동은 keyup 에서 처리되므로 keyup 이후에 확인)
+    document.addEventListener("keydown", scwin.handleTabKeydown, true);
+    document.addEventListener("keyup", scwin.handleTabKeyup, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // nextTabID 매핑(WebSquare.tabOrder)은 컴포넌트 remove 시 정리되지 않으므로 재생성 전에 직접 제거한다
+    scwin.arrCompID.forEach(function (cID) {
+        let comp = $p.getComponentById(cID);
+        if (comp) {
+            delete WebSquare.tabOrder[comp.id];
+        }
+    });
+
+    // 기존 컴포넌트·배치 영역 삭제
+    scwin.arrCompID.forEach(function (cID) {
+        let comp = $p.getComponentById(cID);
+        if (comp) {
+            comp.remove();
+        }
+        let slot = $p.getComponentById("slot_" + cID);
+        if (slot) {
+            slot.remove();
+        }
+    });
+
+    $c.gcm.createLabel('label="[전제]\n- AutoComplete 의 nextTabID 는 "button2" 버튼으로 고정 (tabIndex 순서상 다음은 "input2" 입력창)\n- tabIndex : "startcomp" 입력창 1, AutoComplete 2, "input2" 입력창 3, "button2" 버튼 4\n[절차] 조건 선택 -> Target 재생성 -> AutoComplete 입력창 클릭 후 Tab 또는 Enter\n[확인] 결과창의 출발 위치와 이동 후 포커스"', '', 'label1');
+
+    // 조건 설정
+    scwin.gVar["cRenderType"] = con_renderType.getValue();
+    scwin.gVar["cAccessibility"] = con_accessibility.getText();
+    scwin.gVar["cEditEnterReturn"] = con_oneditenter.getValue();
+    scwin.gVar["cNextTabByEnter"] = con_nextTabByEnter.getText();
+
+    let grp_comp = $c.gcm.getTestGroup();
+    let strNameSpace = $c.gcm.getNameSpace();
+
+    // 화면 배치 순서 고정용 영역 (startcomp, target1, input2, button2)
+    for (let i = 0; i < scwin.arrCompID.length; i++) {
+        let cSlotID = "slot_" + scwin.arrCompID[i];
+        let strSlot = '<xf:group ' + strNameSpace + ' style="display:inline-block; vertical-align:top; margin:5px;"></xf:group>';
+        scwin[cSlotID] = await $p.dynamicCreate(cSlotID, "group", strSlot, grp_comp);
+    }
+
+    await $c.gcm.createBasicInput($c.gcm.createCList({ tabIndex : "1" }), '', "startcomp", scwin.slot_startcomp);
+    startcomp.setValue("startcomp");
+
+    // nextTabID 대상 컴포넌트(button2)는 target1 보다 먼저 생성
+    await $c.gcm.createBasicInput($c.gcm.createCList({ tabIndex : "3" }), '', "input2", scwin.slot_input2);
+    input2.setValue("input2");
+
+    await $c.gcm.createBasicButton($c.gcm.createCList({ tabIndex : "4" }), '', "button2", scwin.slot_button2);
+    button2.setLabel("button2");
+
+    let properties = {
+        tabIndex : "2",
+        nextTabID : "button2",
+        renderType : scwin.gVar["cRenderType"],
+        accessibility : scwin.gVar["cAccessibility"],
+        nextTabByEnter : scwin.gVar["cNextTabByEnter"],
+    }
+
+    let cList = $c.gcm.createCList(properties);
+    let eList = (scwin.gVar["cEditEnterReturn"] !== "") ? $c.gcm.createEList(["oneditenter"]) : "";
+
+    await $c.gcm.createBasicAutoComplete(cList, eList, "target1", scwin.slot_target1);
+}
+
+
+
+// oneditenter 리턴값 (con_oneditenter 선택값)
+scwin.target1_oneditenter = function (e) {
+    return (scwin.gVar["cEditEnterReturn"] === "true");
+}
+
+
+
+// 결과창 표시 이름 : 화면에 ID 가 보이지 않는 target1 은 AutoComplete 로 표시 (나머지는 화면에 보이는 값과 같음)
+scwin.getDispName = function (cName) {
+    return cName.replace(/^target1/, "AutoComplete");
+}
+
+
+
+// 포커스가 위치한 컴포넌트 이름 반환 (target1 은 입력창 포커스 여부 구분)
+scwin.getFocusCompName = function () {
+    let elActive = document.activeElement;
+
+    for (let i = 0; i < scwin.arrCompID.length; i++) {
+        let comp = $p.getComponentById(scwin.arrCompID[i]);
+        if (comp && comp.render && comp.render.contains(elActive)) {
+            if (scwin.arrCompID[i] === "target1" && elActive.tagName === "INPUT") {
+                return "target1(입력창)";
+            }
+            return scwin.arrCompID[i];
+        }
+    }
+
+    return (elActive && elActive.id) ? elActive.id : (elActive ? elActive.tagName : "없음");
+}
+
+
+
+// Tab / Enter 입력 시작 위치 기록 (target1 에서 누른 키만 출력)
+scwin.handleTabKeydown = function (e) {
+    if (e.key !== "Tab" && e.key !== "Enter") {
+        return;
+    }
+
+    let cName = scwin.getFocusCompName();
+    scwin.tabStart = (cName.indexOf("target1") === 0) ? { name : cName, key : e.key } : null;
+}
+
+
+
+// Tab / Enter 입력 후 포커스 위치 출력 - validation 1 ~ 3 판정 출력
+scwin.handleTabKeyup = function (e) {
+    if (!scwin.tabStart || e.key !== scwin.tabStart.key) {
+        return;
+    }
+
+    let objStart = scwin.tabStart;
+    scwin.tabStart = null;
+
+    setTimeout(function () {
+        wf_body_bottom.getObj("scwin").setReturnValue(scwin.getDispName(objStart.name) + " 에서 " + objStart.key + " -> 포커스 : " + scwin.getDispName(scwin.getFocusCompName()));
+    }, 0);
+}]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="renderType" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_renderType" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[component]]></xf:label>
+												<xf:value><![CDATA[component]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[native]]></xf:label>
+												<xf:value><![CDATA[native]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th " tagname="th">
+									<w2:attributes></w2:attributes>
+									<w2:textbox class="" id="" label="accessibility" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" tagname="td">
+									<w2:attributes></w2:attributes>
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_accessibility" ref="" style=""
+										submenuSize="auto" nodeSet="data:gdl_boolean" label="label" value="value">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="oneditenter 리턴값" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_oneditenter" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[false]]></xf:label>
+												<xf:value><![CDATA[false]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[true]]></xf:label>
+												<xf:value><![CDATA[true]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th " tagname="th">
+									<w2:attributes></w2:attributes>
+									<w2:textbox class="" id="" label="nextTabByEnter" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" tagname="td">
+									<w2:attributes></w2:attributes>
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_nextTabByEnter" ref="" style=""
+										submenuSize="auto" nodeSet="data:gdl_boolean" label="label" value="value">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

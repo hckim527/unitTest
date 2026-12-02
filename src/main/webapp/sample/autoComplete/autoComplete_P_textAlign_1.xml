@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] textAlign" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261201" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+//  - _1 : 아이템 직접 정의(itemset) 시 선택된 아이템 표시 영역 / 편집 중 입력창 / 리스트창 아이템 정렬
+//  - _2 : 아이템이 GridViewItemSet 으로 정의된 경우 리스트창 미적용
+//  - 분리 사유 : GridViewItemSet 은 아이템 정의 구조와 리스트창 DOM 이 달라 검증 축이 다름
+scwin.tData = {
+    "description" : "[autoComplete > P > textAlign]<br/>컴포넌트의 아이템 리스트창과 선택된 아이템이 표시되는 영역의 텍스트 정렬을 설정합니다.",
+    "validation" : [
+        "입력창이 편집 모드인 경우엔 적용되지 않습니다.",
+        "left 설정 시, 아이템의 라벨값이 왼쪽 정렬로 표시됩니다.",
+        "center 설정 시, 아이템의 라벨값이 가운데 정렬로 표시됩니다.",
+        "미설정 시, 아이템의 라벨값이 가운데 정렬로 표시됩니다.",
+        "right 설정 시, 아이템의 라벨값이 오른쪽 정렬로 표시됩니다.",
+        "textAlign 속성값을 설정하지 않으면 편집 모드가 아닌 입력창엔 CSS 값이 적용됩니다."
+    ]
+}
+
+// 아이템
+scwin.arrCity = [
+    { "label" : "Seoul", "value" : "SEL" },
+    { "label" : "Busan", "value" : "PUS" },
+    { "label" : "Incheon", "value" : "ICN" },
+    { "label" : "Jeju", "value" : "CJU" }
+];
+
+// stateInfo : 정렬 확인 버튼을 누르는 시점의 정렬 상태
+scwin.gVar = { "stateInfo" : "" };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 아이템 DataList 생성
+    scwin.createCityDataList("dlt_city");
+    dlt_city.setJSON(scwin.arrCity);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (textAlign=left, renderType 미설정)
+    con_textAlign.setValue("left");
+    con_renderType.setSelectedIndex(0);
+
+    // 버튼 클릭 시 포커스가 버튼으로 옮겨가 편집 모드가 풀리고 리스트창이 닫히므로 mousedown capture 단계에서 상태를 기록
+    btn_getTextAlign.render.addEventListener("mousedown", scwin.captureState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+scwin.createCityDataList = function (dltID) {
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="' + dltID + '">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="label" name="label" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="value" name="value" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 컴포넌트 있으면 삭제
+    if (typeof label1 !== 'undefined') {
+        label1.remove();
+    }
+
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+    scwin.gVar.stateInfo = "";
+
+    $c.gcm.createLabel('label="[전제] AutoComplete 너비 300px, 초기 값 Incheon\n[절차]\n1. textAlign, renderType 선택 -> Target 재생성 -> "정렬 확인" 버튼 (선택된 아이템 표시 영역)\n2. 화살표 버튼으로 리스트창 열기 -> 리스트창이 열린 상태에서 "정렬 확인" 버튼 (리스트창 아이템)\n3. AutoComplete 의 입력창 영역 클릭 -> 편집 모드 상태에서 "정렬 확인" 버튼 (편집 중 입력창)"', '', 'label1');
+
+    // 미설정 옵션은 속성 자체를 넣지 않는다 (createCList 가 빈값 키 제외)
+    // 참고(실측 20261201) : renderType=input 이면 편집 중 입력창에도 textAlign 값이 적용됨 (가이드 '편집 모드인 경우엔 적용되지 않습니다' 와 다름, 가이드 정정 후보)
+    //   renderType 미설정 / native 는 편집 중 입력창에 적용되지 않음 (CSS 값 start)
+    let properties = {
+        textAlign : con_textAlign.getValue(),
+        renderType : con_renderType.getValue()
+    }
+
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:300px; height:30px;">';
+    strTarget += '<w2:choices>';
+    strTarget += '<w2:itemset nodeset="data:dlt_city">';
+    strTarget += '<w2:label ref="label"></w2:label>';
+    strTarget += '<w2:value ref="value"></w2:value>';
+    strTarget += '</w2:itemset>';
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    let objTarget = await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+
+    // 선택된 아이템 표시 영역에 라벨이 보이도록 초기 값 설정
+    objTarget && target1.setValue("ICN");
+};
+
+
+
+// 정렬 문구 : 인라인 style 미지정이면 CSS 적용값임을 함께 표시
+scwin.getAlignText = function (elem) {
+    let strAlign = getComputedStyle(elem).textAlign;
+    if (elem.style.textAlign === "") {
+        strAlign += " (style 미지정, CSS 적용)";
+    }
+    return strAlign;
+};
+
+
+
+// 버튼 mousedown 시점(포커스 이동, 리스트창 닫힘 전)의 상태 기록
+//  - renderType=input : 입력창이 항상 표시되며 선택된 아이템도 입력창에 표시됨 -> 입력창에 포커스가 있으면 편집 모드
+//  - 그 외 : 라벨 영역이 숨겨지고 입력창이 표시되면 편집 모드
+//  - 리스트창이 열려 있으면 첫 번째 아이템의 정렬
+scwin.captureState = function (e) {
+    let inputElem = document.querySelector("[id='" + target1.id + "_input']");
+    let labelElem = document.querySelector("[id='" + target1.id + "_label']");
+    let bInputType = (target1.options.renderType === "input");
+    let bEditMode = bInputType ? (document.activeElement === inputElem) : (inputElem.offsetWidth > 0);
+
+    let strResult = "편집 모드 : " + bEditMode;
+    if (bEditMode) {
+        strResult += " / 편집 중 입력창 : " + scwin.getAlignText(inputElem);
+    } else {
+        strResult += " / 선택된 아이템 표시 영역 : " + scwin.getAlignText(bInputType ? inputElem : labelElem);
+    }
+
+    let listElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    if (listElem && listElem.offsetWidth > 0) {
+        let itemElem = listElem.querySelector(".w2input_table_sb_col, .w2table_sb_ul_col");
+        if (itemElem) {
+            strResult += " / 리스트창 아이템(" + itemElem.textContent.trim() + ") : " + scwin.getAlignText(itemElem);
+        }
+    }
+
+    scwin.gVar.stateInfo = "textAlign : " + (con_textAlign.getValue() || "미설정") + ", renderType : " + (con_renderType.getValue() || "미설정") + " -> " + strResult;
+};
+
+
+
+// 선택된 아이템 표시 영역 / 편집 중 입력창 / 리스트창 아이템 정렬 출력 (validation 1 ~ 6)
+scwin.btn_getTextAlign_onclick = function (e) {
+    wf_body_bottom.getObj("scwin").setReturnValue(scwin.gVar.stateInfo);
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="textAlign" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_textAlign" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[left]]></xf:label>
+												<xf:value><![CDATA[left]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[center]]></xf:label>
+												<xf:value><![CDATA[center]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[right]]></xf:label>
+												<xf:value><![CDATA[right]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="renderType" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_renderType" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[native]]></xf:label>
+												<xf:value><![CDATA[native]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[input]]></xf:label>
+												<xf:value><![CDATA[input]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getTextAlign_onclick" id="btn_getTextAlign" label="정렬 확인" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

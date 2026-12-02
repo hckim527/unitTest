@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] preventWheelEvent" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261130" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[autoComplete > P > preventWheelEvent]<br/>컴포넌트가 포커스 되고, 아이템 리스트창이 닫혀 있을때 마우스 휠의 입력을 웹브라우저로 전달할지 설정합니다.",
+    "validation" : [
+        "true 설정 시, useMousewheel 속성값에 관계없이 컴포넌트에서 마우스 휠의 입력을 웹브라우저로 전달합니다.",
+        "true 설정 시, 마우스 휠을 사용해도 아이템의 선택이 변경되지 않으며 웹브라우저의 기본 동작대로 화면이 스크롤됩니다.",
+        "false 설정 시, useMousewheel 속성값에 따라 컴포넌트에서 마우스 휠의 입력을 허용하거나 무시합니다.",
+        "미설정 시, useMousewheel 속성값에 따라 컴포넌트에서 마우스 휠의 입력을 허용하거나 무시합니다.",
+        "마우스 휠 입력을 웹브라우저로도 전달하지 않고 무시하려면 preventWheelEvent='false', useMousewheel='false' 로 설정해야 합니다."
+    ]
+}
+
+// 컴포넌트에 설정된 아이템
+scwin.arrCity = [
+    { "label" : "Seoul", "value" : "SEL" },
+    { "label" : "Busan", "value" : "PUS" },
+    { "label" : "Daegu", "value" : "TAE" },
+    { "label" : "Jeju", "value" : "CJU" }
+];
+
+scwin.gVar = {
+    "objBefore" : null,     // 휠 입력 직전 상태 (포커스·리스트창·선택값·스크롤 위치)
+    "cDirection" : "",      // 휠 방향
+    "timer" : null          // 휠 입력 후 결과 출력 타이머
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : 미설정
+    con_preventWheelEvent.setValue("1");
+    con_useMousewheel.setValue("1");
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 컴포넌트·스크롤 영역 삭제
+    ["target1", "startcomp", "grp_spacer", "grp_scroll"].forEach(function (cID) {
+        let comp = $p.getComponentById(cID);
+        if (comp) {
+            comp.remove();
+        }
+    });
+
+    $c.gcm.createLabel('label="[전제] 스크롤 영역(높이 150px) 안에 "startcomp" 입력창, AutoComplete 배치 / 아이템 : Seoul, Busan, Daegu, Jeju (Seoul 선택 상태로 시작)\n[절차] "startcomp" 입력창 클릭 -> Tab 으로 AutoComplete 포커스 (리스트창 닫힘) -> 마우스를 AutoComplete 위에 올린 상태로 휠을 아래로 1회\n[확인] 결과창의 선택값, 스크롤 영역의 스크롤 위치 변화"', '', 'label1');
+
+    scwin.gVar.objBefore = null;
+    if (scwin.gVar.timer) {
+        clearTimeout(scwin.gVar.timer);
+        scwin.gVar.timer = null;
+    }
+
+    let grp_comp = $c.gcm.getTestGroup();
+    let strNameSpace = $c.gcm.getNameSpace();
+
+    // 휠 입력이 웹브라우저로 전달되면 스크롤되는 영역
+    let strScroll = '<xf:group ' + strNameSpace + ' style="width:400px; height:150px; overflow-y:auto; border:1px solid #b3b3b3; padding:5px;"></xf:group>';
+    scwin.grp_scroll = await $p.dynamicCreate("grp_scroll", "group", strScroll, grp_comp);
+
+    await $c.gcm.createBasicInput('', '', "startcomp", scwin.grp_scroll);
+    startcomp.setValue("startcomp");
+
+    let properties = {
+        preventWheelEvent : con_preventWheelEvent.getText(),
+        useMousewheel : con_useMousewheel.getText()
+    };
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + strNameSpace + ' ' + cList + ' style="width:200px; height:30px; margin-top:5px;">';
+    strTarget += '<w2:choices>';
+    scwin.arrCity.forEach(function (item) {
+        strTarget += '<w2:item><w2:label>' + item.label + '</w2:label><w2:value>' + item.value + '</w2:value></w2:item>';
+    });
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+    scwin.target1 = await $p.dynamicCreate("target1", "autoComplete", strTarget, scwin.grp_scroll);
+
+    // 스크롤 영역의 내용 높이 확보
+    let strSpacer = '<xf:group ' + strNameSpace + ' style="height:600px;"></xf:group>';
+    scwin.grp_spacer = await $p.dynamicCreate("grp_spacer", "group", strSpacer, scwin.grp_scroll);
+
+    // 컴포넌트보다 먼저 휠 입력을 받도록 capture 단계에서 기록
+    scwin.grp_scroll.render.addEventListener("wheel", scwin.handleWheel, true);
+};
+
+
+
+// target1 위의 휠 입력 직전 상태 기록 후, 입력이 끝나면 결과 출력
+scwin.handleWheel = function (e) {
+    if (typeof target1 === 'undefined' || !target1.render.contains(e.target)) {
+        return;
+    }
+
+    if (!scwin.gVar.objBefore) {
+        let elActive = document.activeElement;
+        let cFocus = "없음";
+        if (target1.render.contains(elActive)) {
+            cFocus = "AutoComplete";
+        } else if (startcomp.render.contains(elActive)) {
+            cFocus = "startcomp 입력창";
+        } else if (elActive && elActive.id) {
+            cFocus = elActive.id;
+        }
+        scwin.gVar.objBefore = {
+            "cFocus" : cFocus,
+            "bOpen" : !!target1.isOpen,
+            "cValue" : target1.getValue(),
+            "nScrollTop" : Math.round(scwin.grp_scroll.render.scrollTop)
+        };
+    }
+    scwin.gVar.cDirection = (e.deltaY < 0) ? "위" : "아래";
+
+    if (scwin.gVar.timer) {
+        clearTimeout(scwin.gVar.timer);
+    }
+    scwin.gVar.timer = setTimeout(scwin.printWheelResult, 500);
+};
+
+
+
+// 휠 입력 결과 출력 - validation 1 ~ 5 판정 출력
+scwin.printWheelResult = function () {
+    scwin.gVar.timer = null;
+    let objBefore = scwin.gVar.objBefore;
+    scwin.gVar.objBefore = null;
+    if (!objBefore) {
+        return;
+    }
+
+    let strResult = "휠 " + scwin.gVar.cDirection + " -> 포커스 : " + objBefore.cFocus;
+    strResult += " / 리스트창 : " + (objBefore.bOpen ? "열림" : "닫힘");
+    strResult += " / 선택값 : " + objBefore.cValue + " -> " + target1.getValue();
+    strResult += " / 스크롤 위치 : " + objBefore.nScrollTop + " -> " + Math.round(scwin.grp_scroll.render.scrollTop);
+    wf_body_bottom.getObj("scwin").setReturnValue(strResult);
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="preventWheelEvent" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_preventWheelEvent" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="useMousewheel" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_useMousewheel" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

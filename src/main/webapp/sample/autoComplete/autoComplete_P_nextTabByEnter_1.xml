@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] nextTabByEnter" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261130" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// interactionMode·interactionEnterKey 주의 동작, disableEdit·accessibility 에 의한 미이동은 autoComplete_P_nextTabByEnter_2.xml 에서 담당
+scwin.tData = {
+    "description" : "[autoComplete > P > nextTabByEnter]<br/>컴포넌트가 편집 모드일때 Enter 키 입력 시 nextTabID 속성에 설정된 컴포넌트로 포커스를 이동할지 설정합니다.",
+    "validation" : [
+        "nextTabID 속성이 설정되어 있어야 동작합니다.",
+        "true 설정 시, 편집 모드에서 Enter 키 입력 시 nextTabID 속성에 설정된 컴포넌트로 포커스를 이동합니다.",
+        "true 설정 시, 아이템 리스트창이 열려 있으면 선택된 아이템을 적용하고 포커스를 이동합니다.",
+        "false 설정 시, 편집 모드에서 Enter 키 입력 시 포커스를 이동하지 않습니다.",
+        "미설정 시, 편집 모드에서 Enter 키 입력 시 포커스를 이동하지 않습니다.",
+        "편집 모드가 아니고 아이템 리스트창이 닫힌 상태에서 Enter 키 입력 시 편집 모드로 전환되며 포커스는 이동하지 않습니다.",
+        "Shift+Enter 키 입력 시 현재 컴포넌트를 nextTabID 속성에 설정한 컴포넌트로 포커스가 이동합니다.",
+        "oneditenter 이벤트에서 false 를 리턴할 경우 포커스가 이동하지 않습니다."
+    ]
+}
+
+// 컴포넌트에 설정된 아이템
+scwin.arrCity = [
+    { "label" : "Seoul", "value" : "SEL" },
+    { "label" : "Busan", "value" : "PUS" },
+    { "label" : "Daegu", "value" : "TAE" },
+    { "label" : "Jeju", "value" : "CJU" }
+];
+
+scwin.gVar = {
+    "strReturn" : "",       // oneditenter 반환값 (con_oneditenter)
+    "objState" : null       // 확인 버튼 mousedown 시점의 포커스·편집 모드·리스트창·값 상태
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : nextTabByEnter=true, nextTabID=input2, oneditenter 반환 없음
+    con_nextTabByEnter.setValue("2");
+    con_nextTabID.setSelectedIndex(1);
+    con_oneditenter.setSelectedIndex(0);
+
+    // 확인 버튼을 누르면 포커스가 버튼으로 옮겨지므로 mousedown capture 단계에서 상태를 기록
+    btn_getFocusState.render.addEventListener("mousedown", scwin.captureFocusState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 컴포넌트 삭제 (remove 시 정리되지 않는 tabOrder 매핑도 함께 삭제)
+    ["input1", "target1", "input2"].forEach(function (cID) {
+        if (typeof scwin[cID] !== "undefined" && scwin[cID]) {
+            delete WebSquare.tabOrder[scwin[cID].id];
+            scwin[cID].remove();
+        }
+    });
+
+    $c.gcm.createLabel('label="[전제]\n- "input1" 입력창의 nextTabID 는 AutoComplete 로 고정 (Shift+Enter 이동 대상)\n- 아이템 : Seoul, Busan, Daegu, Jeju (Seoul 선택 상태로 시작)\n[절차]\n1. AutoComplete 입력창 클릭 -> Ctrl+A 후 Incheon 입력(리스트창 닫힘) -> Enter -> 확인\n2. AutoComplete 입력창 클릭 -> Ctrl+A 후 Busan 입력(리스트창 열림) -> Enter -> 확인\n3. AutoComplete 입력창 클릭 -> Ctrl+A 후 Bu 입력 -> 아래 화살표키로 Busan 선택 -> Enter -> 확인\n4. "input1" 입력창 클릭 -> Tab 으로 AutoComplete 포커스 -> Enter -> 확인\n5. AutoComplete 입력창 클릭 -> Shift+Enter -> 확인\n[확인] 확인 클릭은 포커스를 옮기므로 절차마다 마지막에만 클릭"', '', 'label1');
+
+    scwin.gVar.strReturn = con_oneditenter.getValue();
+    scwin.gVar.objState = null;
+
+    let grp_comp = $c.gcm.getTestGroup();
+    let strNameSpace = $c.gcm.getNameSpace();
+
+    // nextTabID 대상(input2) -> target1 -> target1 을 nextTabID 로 가리키는 input1 순서로 생성
+    let strInput2 = '<xf:input ' + strNameSpace + ' tabIndex="3" initValue="input2" style="width:120px; height:30px;"></xf:input>';
+    scwin.input2 = await $p.dynamicCreate("input2", "input", strInput2, grp_comp);
+
+    let properties = {
+        tabIndex : "2",
+        nextTabID : con_nextTabID.getValue(),
+        nextTabByEnter : con_nextTabByEnter.getText()
+    };
+    let cList = $c.gcm.createCList(properties);
+    let eList = $c.gcm.createEList(["oneditenter"], "target1");
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + strNameSpace + ' ' + cList + ' ' + eList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    scwin.arrCity.forEach(function (item) {
+        strTarget += '<w2:item><w2:label>' + item.label + '</w2:label><w2:value>' + item.value + '</w2:value></w2:item>';
+    });
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+    scwin.target1 = await $p.dynamicCreate("target1", "autoComplete", strTarget, grp_comp);
+
+    let strInput1 = '<xf:input ' + strNameSpace + ' tabIndex="1" nextTabID="target1" initValue="input1" style="width:120px; height:30px;"></xf:input>';
+    scwin.input1 = await $p.dynamicCreate("input1", "input", strInput1, grp_comp);
+};
+
+
+
+// oneditenter : con_oneditenter 에서 선택한 값을 반환 (빈값이면 반환하지 않음)
+scwin.target1_oneditenter = function (e) {
+    if (scwin.gVar.strReturn === "true") {
+        return true;
+    }
+    if (scwin.gVar.strReturn === "false") {
+        return false;
+    }
+};
+
+
+
+// 현재 포커스가 있는 컴포넌트 이름 반환
+scwin.getFocusComp = function () {
+    let activeElem = document.activeElement;
+    let arrComp = ["input1", "target1", "input2"];
+    for (let i = 0; i < arrComp.length; i++) {
+        let comp = scwin[arrComp[i]];
+        if (comp && comp.render && (comp.render === activeElem || comp.render.contains(activeElem))) {
+            return arrComp[i];
+        }
+    }
+    return "없음";
+};
+
+
+
+// 결과창 표시 이름 : 화면에 ID 가 보이지 않는 target1 은 AutoComplete 로 표시 (나머지는 화면에 보이는 값과 같음)
+scwin.getDispName = function (cName) {
+    return cName.replace(/^target1/, "AutoComplete");
+}
+
+
+
+// 확인 버튼 mousedown 시점(포커스 이동 전)의 상태 기록
+scwin.captureFocusState = function (e) {
+    scwin.gVar.objState = null;
+    if (!scwin.target1) {
+        return;
+    }
+    let inputElem = scwin.target1.render.querySelector("input");
+    let itemTableElem = document.querySelector("[id='" + scwin.target1.id + "_itemTable']");
+    let isOpen = !!itemTableElem && getComputedStyle(itemTableElem).display !== "none" && itemTableElem.offsetHeight > 0;
+    scwin.gVar.objState = {
+        "focusComp" : scwin.getFocusComp(),
+        "editMode" : !!inputElem && inputElem.style.display === "block",
+        "isOpen" : isOpen,
+        "text" : scwin.target1.getText()
+    };
+};
+
+
+
+// 포커스 위치·target1 편집 모드·리스트창·선택 아이템 출력 (validation 1 ~ 8)
+scwin.btn_getFocusState_onclick = function (e) {
+    let objState = scwin.gVar.objState;
+    if (!objState) {
+        return;
+    }
+    let strResult = "포커스 : " + scwin.getDispName(objState.focusComp);
+    strResult += " / AutoComplete 편집 모드 : " + objState.editMode;
+    strResult += " / 리스트창 : " + (objState.isOpen ? "열림" : "닫힘");
+    strResult += " / 선택 아이템 : " + objState.text;
+    wf_body_bottom.getObj("scwin").setReturnValue(strResult);
+    scwin.gVar.objState = null;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="nextTabByEnter" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_nextTabByEnter" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="nextTabID" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_nextTabID" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[input2]]></xf:label>
+												<xf:value><![CDATA[input2]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="oneditenter 반환값" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_oneditenter" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[true]]></xf:label>
+												<xf:value><![CDATA[true]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[false]]></xf:label>
+												<xf:value><![CDATA[false]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getFocusState_onclick" id="btn_getFocusState" label="확인"
+							style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

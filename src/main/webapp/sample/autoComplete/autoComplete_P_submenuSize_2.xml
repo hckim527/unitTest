@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] submenuSize" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261201" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+//  - _1 : auto / fixed / 미설정 에 따른 리스트창 너비 (아이템 직접 정의)
+//  - _2 : 아이템이 GridViewItemSet 으로 정의된 경우의 리스트창 너비 (direction, Width 우선순위)
+//  - 분리 사유 : GridViewItemSet 우선순위 검증에는 direction, Width 조건이 추가로 필요해 검증 축이 다름
+scwin.tData = {
+    "description" : "[autoComplete > P > submenuSize]<br/>아이템 리스트창의 너비(Width)를 결정하는 기준을 설정합니다.",
+    "validation" : [
+        "아이템이 GridViewItemSet 으로 정의된 경우 direction='fit' 이면 direction 속성이 최우선 적용됩니다.",
+        "아이템이 GridViewItemSet 으로 정의된 경우 direction='fit' 이 아니면 설정 팝업창의 'Ref Property' 탭에 설정한 'Width' 값이 우선 적용됩니다.",
+        "아이템이 GridViewItemSet 으로 정의된 경우 direction='fit' 이 아니고 'Width' 값을 설정하지 않으면 submenuSize='auto' 일때 AutoComplete 컴포넌트의 너비가 적용됩니다.",
+        "아이템이 GridViewItemSet 으로 정의된 경우 direction='fit' 이 아니고 'Width' 값을 설정하지 않으면 submenuSize='fixed' 일때 GridViewItemSet 의 Column 너비를 합한 값이 적용됩니다."
+    ]
+}
+
+// GridViewItemSet Column (헤더 / 너비) : Column 너비 합 = 200px (AutoComplete 너비 300px, Width 설정값 400px 과 모두 다르게 구성)
+scwin.arrColumn = [
+    { "ref" : "label", "header" : "City", "width" : 120 },
+    { "ref" : "value", "header" : "Code", "width" : 80 }
+];
+
+// 확인 버튼을 누르는 순간의 리스트창 상태 (버튼 클릭으로 리스트창이 닫히기 전에 기록)
+scwin.gVar = { "snap" : null };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 아이템 DataList 생성 (GridViewItemSet 용)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="dlt_city">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="label" name="label" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="value" name="value" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_city.setJSON([
+        { "label" : "Seoul", "value" : "SEL" },
+        { "label" : "Busan", "value" : "PUS" },
+        { "label" : "Incheon", "value" : "ICN" },
+        { "label" : "Daegu", "value" : "TAE" }
+    ]);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (direction 미설정, submenuSize=auto, Width 미설정)
+    con_direction.setSelectedIndex(0);
+    con_submenuSize.setValue("auto");
+    con_width.setSelectedIndex(0);
+
+    // 확인 버튼 클릭 시 리스트창이 닫히므로, 닫히기 전(mousedown)에 리스트창 상태를 기록
+    btn_getListWidth.render.addEventListener("mousedown", scwin.captureListState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+    scwin.gVar.snap = null;
+
+    $c.gcm.createLabel('label="[전제] AutoComplete 너비 300px, 아이템 리스트창 Column 너비 City 120px + Code 80px\n[절차] 조건 선택 -> Target 재생성 -> 화살표 버튼으로 리스트창 열기 -> 리스트창이 열린 상태에서 "리스트창 너비 확인" 버튼 클릭"', '', 'label1');
+
+    // 미설정 옵션은 createCList 가 속성에서 제외
+    let properties = {
+        direction : con_direction.getValue(),
+        submenuSize : con_submenuSize.getValue()
+    }
+
+    let cList = $c.gcm.createCList(properties);
+
+    // Ref Property 탭의 Width = gridViewItemset 의 width 속성
+    let strWidth = con_width.getValue();
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:300px; height:30px;">';
+    strTarget += '<w2:choices>';
+    strTarget += '<w2:gridViewItemset nodeset="data:dlt_city" label="label" value="value"' + (strWidth !== "" ? ' width="' + strWidth + '"' : '') + '>';
+    for (let i = 0; i < scwin.arrColumn.length; i++) {
+        strTarget += '<w2:item ref="' + scwin.arrColumn[i].ref + '" header="' + scwin.arrColumn[i].header + '" style="width:' + scwin.arrColumn[i].width + 'px;"></w2:item>';
+    }
+    strTarget += '</w2:gridViewItemset>';
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 확인 버튼을 누르는 순간의 리스트창 너비와 비교 기준 너비 기록
+scwin.captureListState = function (e) {
+    scwin.gVar.snap = null;
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+    let listElem = document.querySelector("[id='" + target1.id + "_gridViewItemTable']");
+    if (!listElem) {
+        return;
+    }
+    let objStyle = getComputedStyle(listElem);
+    if (objStyle.display === "none" || objStyle.visibility === "hidden") {
+        return;
+    }
+
+    let rectComp = target1.render.getBoundingClientRect();
+    scwin.gVar.snap = {
+        "listWidth" : Math.round(listElem.getBoundingClientRect().width),
+        "compWidth" : Math.round(rectComp.width),
+        "fitWidth" : Math.round(document.documentElement.clientWidth - rectComp.left)
+    };
+};
+
+
+
+// 리스트창 너비 출력 (validation 1 ~ 4)
+scwin.btn_getListWidth_onclick = function (e) {
+    let bottom = wf_body_bottom.getObj("scwin");
+    let snap = scwin.gVar.snap;
+    if (!snap) {
+        bottom.setReturnValue("리스트창 열림 : false");
+        return;
+    }
+
+    let columnSum = 0;
+    for (let i = 0; i < scwin.arrColumn.length; i++) {
+        columnSum += scwin.arrColumn[i].width;
+    }
+
+    bottom.setReturnValue("direction : " + (con_direction.getValue() || "미설정") + " / submenuSize : " + (con_submenuSize.getValue() || "미설정") + " / Width : " + (con_width.getValue() || "미설정")
+        + " -> 리스트창 너비 : " + snap.listWidth + "px / AutoComplete 너비 : " + snap.compWidth + "px / Column 너비 합 : " + columnSum + "px / 컴포넌트 왼쪽 끝부터 화면 오른쪽 끝까지 : " + snap.fitWidth + "px");
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="submenuSize" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_submenuSize" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[auto]]></xf:label>
+												<xf:value><![CDATA[auto]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[fixed]]></xf:label>
+												<xf:value><![CDATA[fixed]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="direction" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_direction" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[fit]]></xf:label>
+												<xf:value><![CDATA[fit]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="Width" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_width" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[400]]></xf:label>
+												<xf:value><![CDATA[400]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style=""></xf:group>
+								<xf:group tagname="td" class="w2tb_td" style=""></xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getListWidth_onclick" id="btn_getListWidth" label="리스트창 너비 확인"
+							style="">
+						</w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

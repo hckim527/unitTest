@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] escape" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261130" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[autoComplete > P > escape]<br/>렌더링 과정에서 아이템의 Label 을 이스케이프 처리할지 설정합니다.",
+    "validation" : [
+        "true 설정 시, '<', '>', '&', 큰따옴표, 홑따옴표(') 문자를 이스케이프 처리합니다.",
+        "미설정 시, '<', '>', '&', 큰따옴표, 홑따옴표(') 문자를 이스케이프 처리합니다.",
+        "true 설정 시, 렌더링 과정에서 특수문자를 이스케이프 처리하므로 결과적으로 모든 문자가 화면에 표시됩니다.",
+        "false 설정 시, 아이템의 Label 에 이스케이프 처리를 하지 않습니다.",
+        "false 설정 시, 입력창이 편집 모드가 아니면 Label 에 포함된 태그는 HTML 로 처리되어 화면에 표시됩니다.",
+        "false 설정 시, 입력창이 편집 모드이면 Label 에 포함된 '<', '&' 등의 문자열이 그대로 표시됩니다.",
+        "컴포넌트의 입력창이 편집 모드가 아닐때 표시되는 라벨값과 아이템 리스트창의 아이템에 적용됩니다.",
+        "아이템이 GridViewItemSet 으로 정의된 경우 아이템 리스트창의 아이템에는 escape 속성이 적용되지 않습니다.",
+        "displayFormatter 속성에 설정한 사용자 정의 함수의 반환값은 이스케이프 처리되지 않습니다.",
+    ]
+}
+
+// 아이템 (Label 에 태그, &, 큰따옴표, 홑따옴표 포함)
+scwin.arrItem = [
+    { "label" : "<b>서울</b> 본사", "value" : "HQ" },
+    { "label" : "&copy; Inswave 연구소", "value" : "LAB" },
+    { "label" : String.fromCharCode(34) + "부산" + String.fromCharCode(34) + " 지사", "value" : "BSN" },
+    { "label" : "Kim's 매장", "value" : "KIM" }
+];
+
+// 표시 상태 확인 버튼을 누르는 시점의 편집 모드 여부, 입력창, 리스트창 상태
+scwin.gVar = { "arrState" : [] };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 아이템 DataList 생성 (BindItemSet / GridViewItemSet 용)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="dlt_office">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="label" name="label" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="value" name="value" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_office.setJSON(scwin.arrItem);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (escape 미설정, 아이템 정의=BindItemSet, displayFormatter 미설정)
+    con_escape.setValue("1");
+    con_itemType.setSelectedIndex(0);
+    con_displayFormatter.setSelectedIndex(0);
+
+    // 버튼 클릭 시 포커스가 버튼으로 옮겨가 편집 모드가 풀리고 리스트창이 닫히므로 mousedown capture 단계에서 상태를 기록
+    btn_getDisplayInfo.render.addEventListener("mousedown", scwin.captureState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// displayFormatter 사용자 정의 함수 : Label 을 i 태그로 감싸 반환
+scwin.fn_italic = function (label) {
+    return "<i>" + label + "</i>";
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- 아이템 Label : <b>서울</b> 본사 / &copy; Inswave 연구소 / (큰따옴표)부산(큰따옴표) 지사 / Kim(홑따옴표)s 매장\n- displayFormatter 조건의 scwin.fn_italic 옵션은 Label 을 i 태그로 감싸 반환\n- GridViewItemSet 은 Label Column 1개로 구성\n[절차]\n1. 조건 선택 -> Target 재생성\n2. 화살표 버튼으로 리스트창을 연 상태에서 표시 상태 확인\n3. 리스트창에서 아이템 선택(예: &copy; Inswave 연구소) -> 표시 상태 확인\n4. 값 표시 영역 클릭(편집 모드) -> 표시 상태 확인"', '', 'label1');
+
+    // 미설정 옵션은 createCList 가 속성에서 제외 (gdl_boolean 은 getText 로 읽는다)
+    let properties = {
+        escape : con_escape.getText(),
+        displayFormatter : con_displayFormatter.getValue(),
+    }
+
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:250px; height:30px;">';
+    strTarget += '<w2:choices>';
+    if (con_itemType.getValue() === "gridViewItemset") {
+        // GridViewItemSet
+        strTarget += '<w2:gridViewItemset nodeset="data:dlt_office" label="label" value="value">';
+        strTarget += '<w2:item ref="label" header="label"></w2:item>';
+        strTarget += '</w2:gridViewItemset>';
+    } else {
+        // BindItemSet (DataList 바인딩)
+        strTarget += '<w2:itemset nodeset="data:dlt_office">';
+        strTarget += '<w2:label ref="label"></w2:label>';
+        strTarget += '<w2:value ref="value"></w2:value>';
+        strTarget += '</w2:itemset>';
+    }
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 요소가 화면에 표시된 상태인지 반환
+scwin.isVisible = function (elem) {
+    if (!elem) {
+        return false;
+    }
+    let objStyle = getComputedStyle(elem);
+    return objStyle.display !== "none" && objStyle.visibility !== "hidden";
+};
+
+
+
+// 버튼 mousedown 시점(포커스 이동 전)의 상태 기록
+scwin.captureState = function (e) {
+    scwin.gVar.arrState = [];
+
+    let inputElem = document.querySelector("[id='" + target1.id + "_input']");
+    let labelElem = document.querySelector("[id='" + target1.id + "_label']");
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    let gridTableElem = document.querySelector("[id='" + target1.id + "_gridViewItemTable']");
+
+    // validation 6, 7 : 편집 모드(값 표시 영역이 숨겨지고 입력창이 표시된 상태)이면 입력창 값, 아니면 값 표시 영역의 텍스트와 HTML
+    let bEditMode = inputElem.offsetWidth > 0 && labelElem.offsetWidth === 0;
+    if (bEditMode) {
+        scwin.gVar.arrState.push("편집 모드 입력창 값 : " + inputElem.value);
+    } else if (labelElem.textContent !== "") {
+        scwin.gVar.arrState.push("입력창 표시 텍스트 : " + labelElem.textContent + " / 표시 HTML : " + labelElem.innerHTML);
+    }
+
+    // validation 1 ~ 5, 7, 8 : 편집 모드가 아닐 때 리스트창 아이템의 표시 텍스트와 HTML (화면에 보이는 아이템만)
+    let arrCell = [];
+    //  - 편집 모드의 리스트창(입력창 값으로 검색된 아이템)은 출력하지 않는다
+    if (!bEditMode && scwin.isVisible(gridTableElem)) {
+        let rowList = gridTableElem.querySelectorAll("[id='" + target1.id + "_gridViewItemTable_gridView_body_tbody'] tr.grid_body_row");
+        for (let i = 0; i < rowList.length; i++) {
+            if (rowList[i].offsetHeight > 0) {
+                let cellElem = rowList[i].querySelector("td");
+                arrCell.push(cellElem.querySelector("nobr") || cellElem);
+            }
+        }
+    } else if (!bEditMode && scwin.isVisible(itemTableElem)) {
+        let rowList = itemTableElem.querySelectorAll("[id='" + target1.id + "_itemTable_main'] tr");
+        for (let i = 0; i < rowList.length; i++) {
+            if (rowList[i].offsetHeight > 0) {
+                arrCell.push(rowList[i].querySelector("td"));
+            }
+        }
+    }
+    if (arrCell.length > 0) {
+        scwin.gVar.arrState.push("리스트창 표시 텍스트 : " + arrCell.map(function (cell) { return cell.textContent; }).join(" | "));
+        scwin.gVar.arrState.push("리스트창 표시 HTML : " + arrCell.map(function (cell) { return cell.innerHTML; }).join(" | "));
+    }
+};
+
+
+
+// 표시 상태 출력
+scwin.btn_getDisplayInfo_onclick = function (e) {
+    for (let i = 0; i < scwin.gVar.arrState.length; i++) {
+        wf_body_bottom.getObj("scwin").setReturnValue(scwin.gVar.arrState[i]);
+    }
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="escape" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_escape" ref="" style="" submenuSize="auto">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="아이템 정의" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_itemType" ref="" style="" submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[BindItemSet (dlt_office)]]></xf:label>
+												<xf:value><![CDATA[itemset]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[GridViewItemSet (dlt_office)]]></xf:label>
+												<xf:value><![CDATA[gridViewItemset]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="displayFormatter" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_displayFormatter" ref="" style="" submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[scwin.fn_italic]]></xf:label>
+												<xf:value><![CDATA[scwin.fn_italic]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getDisplayInfo_onclick" id="btn_getDisplayInfo" label="표시 상태 확인" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

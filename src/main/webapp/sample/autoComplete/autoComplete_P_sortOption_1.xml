@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] sortOption" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261201" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// 담당 범위 : 미설정 / label / value 기준 정렬, label 설정 시 displayMode 표시값이 아닌 실제 Label 기준 정렬, allOption / chooseOption 아이템 상단 고정
+//  - label 설정 시 useLocale / useItemLocale 다국어 라벨 기준 정렬은 autoComplete_P_sortOption_2.xml 에서 검증
+//  - 분리 사유 : 단일 샘플이면 con 옵션 6개(sortOption, displayMode, allOption, chooseOption, useLocale, useItemLocale) 로 UT_01 분리 기준(5개 이상) 해당
+//    (pairwise 조합 수 : _1 = 15, _2 = 10)
+//  - description 의 추가 문장 '아이템이 정렬되는 순서는 sortMethod 속성으로 설정합니다.' 는 다른 속성 포인터 문구라 제외 (sortMethod 는 autoComplete_P_sortMethod_1/2.xml 에서 검증)
+scwin.tData = {
+    "description" : "[autoComplete > P > sortOption]<br/>아이템 리스트창에 아이템이 정렬되는 기준값을 설정합니다.",
+    "validation" : [
+        "미설정 시, 아이템을 정렬하지 않고 정의된 순서대로 표시합니다.",
+        "label 설정 시, 아이템의 Label 값을 기준으로 정렬됩니다.",
+        "label 설정 시, displayMode 속성으로 화면에 표시되는 값이 아닌 아이템의 실제 Label 값으로 정렬됩니다.",
+        "value 설정 시, 아이템의 Value 값을 기준으로 정렬됩니다.",
+        "allOption, chooseOption 속성으로 추가된 아이템은 정렬되지 않고 상단에 표시됩니다."
+    ]
+}
+
+// 아이템 (Label / Value) - 정의 순서, Label 순서, Value 순서가 모두 다르게 구성
+//  - 정의 순서 : Cherry, Blueberry, Apple, Banana, Avocado
+//  - Label 오름차순 : Apple, Avocado, Banana, Blueberry, Cherry
+//  - Value 오름차순 : Banana(F1), Avocado(F2), Blueberry(F3), Apple(F4), Cherry(F5)
+//  - displayMode='value delim label' + label : F4:Apple, F2:Avocado, F1:Banana, F3:Blueberry, F5:Cherry (표시값 F1 ~ F5 순서가 아닌 Label 순서)
+//  - allOption / chooseOption 아이템은 정렬 결과와 무관하게 맨 위(-선택- -> -전체- 순)에 표시
+scwin.arrItem = [
+    { "label" : "Cherry", "value" : "F5" },
+    { "label" : "Blueberry", "value" : "F3" },
+    { "label" : "Apple", "value" : "F4" },
+    { "label" : "Banana", "value" : "F1" },
+    { "label" : "Avocado", "value" : "F2" }
+];
+
+// 버튼 mousedown 시점의 리스트창 아이템
+scwin.gVar = { "arrView" : [] };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (sortOption=label, 나머지 미설정)
+    //  gdl_boolean 바인딩 항목의 코드값 : 미설정="1" / true="2" / false="3"
+    con_sortOption.setSelectedIndex(1);
+    con_displayMode.setSelectedIndex(0);
+    con_allOption.setValue("1");
+    con_chooseOption.setValue("1");
+
+    // 버튼 클릭 시 포커스가 버튼으로 옮겨가 리스트창이 닫히므로 mousedown capture 단계에서 리스트창 아이템을 기록
+    btn_getItemList.render.addEventListener("mousedown", scwin.captureItemList, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제] 아이템 정의 순서(Label / Value) : Cherry / F5, Blueberry / F3, Apple / F4, Banana / F1, Avocado / F2 (displayMode 구분자 : 콜론)\n[절차] 조건 선택 -> Target 재생성 -> AutoComplete 화살표 버튼으로 리스트창 열기 -> 리스트창이 열린 상태에서 "리스트창 아이템 확인" 버튼 클릭"', '', 'label1');
+
+    scwin.gVar.arrView = [];
+
+    // 미설정 옵션은 createCList 가 속성에서 제외 (gdl_boolean 은 getText 로 읽는다)
+    //  - delimiter 는 리스트창 표시값을 읽기 쉽게 콜론으로 고정 (displayMode 가 Label 과 Value 를 함께 표시할 때만 사용)
+    let properties = {
+        sortOption : con_sortOption.getValue(),
+        displayMode : con_displayMode.getValue(),
+        allOption : con_allOption.getText(),
+        chooseOption : con_chooseOption.getText(),
+        delimiter : ":"
+    }
+
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    scwin.arrItem.forEach(function (item) {
+        strTarget += '<w2:item><w2:label>' + item.label + '</w2:label><w2:value>' + item.value + '</w2:value></w2:item>';
+    });
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 버튼 mousedown 시점(리스트창이 닫히기 전)에 화면에 보이는 리스트창 아이템 수집
+scwin.captureItemList = function (e) {
+    scwin.gVar.arrView = [];
+
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    if (!itemTableElem) {
+        return;
+    }
+    let objStyle = getComputedStyle(itemTableElem);
+    if (objStyle.display === "none" || objStyle.visibility === "hidden") {
+        return;
+    }
+
+    let rowList = itemTableElem.querySelectorAll("[id='" + target1.id + "_itemTable_main'] tr");
+    for (let i = 0; i < rowList.length; i++) {
+        if (rowList[i].offsetHeight > 0) {
+            scwin.gVar.arrView.push(rowList[i].textContent.trim());
+        }
+    }
+};
+
+
+
+// 리스트창에 표시된 아이템 순서 출력 (validation 1 ~ 5)
+scwin.btn_getItemList_onclick = function (e) {
+    let strItem = scwin.gVar.arrView.length > 0 ? scwin.gVar.arrView.join(", ") : "리스트창 닫힘";
+    wf_body_bottom.getObj("scwin").setReturnValue("리스트창 아이템 순서 : " + strItem);
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="sortOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_sortOption" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[label]]></xf:label>
+												<xf:value><![CDATA[label]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[value]]></xf:label>
+												<xf:value><![CDATA[value]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="displayMode" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_displayMode" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[label]]></xf:label>
+												<xf:value><![CDATA[label]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[value]]></xf:label>
+												<xf:value><![CDATA[value]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[value delim label]]></xf:label>
+												<xf:value><![CDATA[value delim label]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[label delim value]]></xf:label>
+												<xf:value><![CDATA[label delim value]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="allOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_allOption" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="chooseOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_chooseOption" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getItemList_onclick" id="btn_getItemList" label="리스트창 아이템 확인"
+							style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] itemTooltipFormatter" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261130" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// 담당 범위(3개 분할 중 _3) : 아이템 정의 전제(ItemSet, BindItemSet 동작 / GridViewItemSet 대조) / 미반환, 빈 문자열 반환 시 툴팁 미표시
+//  - 파라미터, 반환값 표시, 실행 시점, 인덱스 기준(검색 포함), escape 는 _1, 다국어 전달은 _2 에서 다룬다.
+scwin.tData = {
+    "description" : "[autoComplete > P > itemTooltipFormatter]<br/>itemTooltipDisplay='true' 일때 각 아이템의 툴팁 내용을 동적으로 생성하기 위한 사용자 정의 함수를 설정합니다.",
+    "validation" : [
+        "아이템이 ItemSet 또는 BindItemSet 으로 정의된 경우에 동작합니다.",
+        "함수 이름 설정 시, 값을 반환하지 않거나 ''(Empty String)을 반환하면 해당 아이템의 툴팁이 표시되지 않습니다.",
+    ]
+}
+
+// 아이템
+scwin.arrCity = [
+    { "label" : "Seoul", "value" : "SEL" },
+    { "label" : "Busan", "value" : "PUS" },
+    { "label" : "Sejong", "value" : "SJG" },
+    { "label" : "Incheon", "value" : "ICN" }
+];
+
+// fnCalls : Target 재생성(또는 호출 기록 확인) 이후 사용자 정의 함수가 실행될 때마다 전달받은 (라벨값, 인덱스값)
+scwin.gVar = { "fnCalls" : [] };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 아이템 DataList 생성 (BindItemSet, GridViewItemSet 바인딩 대상)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="dlt_city">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="label" name="label" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="value" name="value" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_city.setJSON(scwin.arrCity);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정
+    //  (itemTooltipFormatter=scwin.fn_itemtooltip, 아이템 정의=ItemSet)
+    con_itemTooltipFormatter.setValue("scwin.fn_itemtooltip");
+    con_itemset.setValue("itemset");
+
+    // 아이템 클릭 시 선택과 동시에 리스트창이 닫히며 툴팁도 사라지므로 mousedown capture 단계에서 툴팁 상태를 출력
+    document.addEventListener("mousedown", scwin.printTooltip, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// 사용자 정의 함수 실행 기록
+scwin.recordCall = function (label, idx) {
+    scwin.gVar.fnCalls.push(label + ", " + idx);
+};
+
+// 사용자 정의 함수 1 : 가이드 예시와 같이 라벨값과 인덱스값으로 툴팁 내용 생성
+scwin.fn_itemtooltip = function (label, idx) {
+    scwin.recordCall(label, idx);
+    return label + " is at index " + idx;
+};
+
+// 사용자 정의 함수 2 : 빈 문자열 반환
+scwin.fn_emptytooltip = function (label, idx) {
+    scwin.recordCall(label, idx);
+    return "";
+};
+
+// 사용자 정의 함수 3 : 값을 반환하지 않음
+scwin.fn_noreturntooltip = function (label, idx) {
+    scwin.recordCall(label, idx);
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- itemTooltipDisplay=true 고정\n- 아이템(Label / Value) : Seoul / SEL, Busan / PUS, Sejong / SJG, Incheon / ICN\n- itemTooltipFormatter 조건의 scwin.fn_itemtooltip 옵션은 (라벨값) is at index (인덱스값) 반환, scwin.fn_emptytooltip 옵션은 빈 문자열 반환, scwin.fn_noreturntooltip 옵션은 반환값 없음\n[절차]\n1. 조건 선택 -> Target 재생성\n2. 화살표 버튼으로 목록을 열고 아이템 위에 마우스를 1초 이상 올린 뒤 그 아이템 클릭 -> 툴팁 출력\n3. 함수 호출 기록 확인 (확인 후 기록은 비워집니다)"', '', 'label1');
+
+    // 사용자 정의 함수 실행 기록 초기화
+    scwin.gVar.fnCalls = [];
+
+    // 미설정 옵션은 속성 자체를 넣지 않는다 (createCList 가 빈값 키 제외)
+    let properties = {
+        itemTooltipDisplay : "true",
+        itemTooltipFormatter : con_itemTooltipFormatter.getValue(),
+    }
+
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:250px; height:30px;">';
+    strTarget += '<w2:choices>';
+    if (con_itemset.getValue() === "gridViewItemset") {
+        // GridViewItemSet
+        strTarget += '<w2:gridViewItemset nodeset="data:dlt_city" label="label" value="value">';
+        strTarget += '<w2:item ref="label" header="label"></w2:item>';
+        strTarget += '<w2:item ref="value" header="value"></w2:item>';
+        strTarget += '</w2:gridViewItemset>';
+    } else if (con_itemset.getValue() === "bindItemset") {
+        // BindItemSet (DataList 바인딩)
+        strTarget += '<w2:itemset nodeset="data:dlt_city">';
+        strTarget += '<w2:label ref="label"></w2:label>';
+        strTarget += '<w2:value ref="value"></w2:value>';
+        strTarget += '</w2:itemset>';
+    } else {
+        // ItemSet (아이템 직접 정의)
+        for (let i = 0; i < scwin.arrCity.length; i++) {
+            strTarget += '<w2:item>';
+            strTarget += '<w2:label>' + scwin.arrCity[i].label + '</w2:label>';
+            strTarget += '<w2:value>' + scwin.arrCity[i].value + '</w2:value>';
+            strTarget += '</w2:item>';
+        }
+    }
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 아이템 리스트창의 아이템을 누르는 시점의 아이템 툴팁 출력 (validation 1, 2 판정)
+scwin.printTooltip = function (e) {
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+
+    // 아이템 리스트창(ItemSet, BindItemSet) 또는 그리드 리스트창(GridViewItemSet)의 아이템을 누른 경우만 출력
+    let itemElem = e.target.closest("[id^='" + target1.id + "_itemTable_'], [id^='" + target1.id + "_gridViewItemTable_']");
+    if (!itemElem) {
+        return;
+    }
+
+    let tooltipElem = document.querySelector("[id='" + target1.id + "_tooltip']");
+    let bottom = wf_body_bottom.getObj("scwin");
+    if (tooltipElem && tooltipElem.style.display !== "none") {
+        bottom.setReturnValue("아이템 툴팁 : 표시 / 텍스트 : " + tooltipElem.textContent);
+    } else {
+        bottom.setReturnValue("아이템 툴팁 : 표시 안 됨");
+    }
+};
+
+
+
+// 사용자 정의 함수 실행 기록 출력 후 초기화 (validation 1, 2 판정)
+scwin.btn_getFnCalls_onclick = function (e) {
+    let arrCall = scwin.gVar.fnCalls;
+    wf_body_bottom.getObj("scwin").setReturnValue("사용자 정의 함수 실행 : " + arrCall.length + "회" + (arrCall.length > 0 ? " / 전달값(라벨값, 인덱스값) : " + arrCall.join(" | ") : ""));
+    scwin.gVar.fnCalls = [];
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="itemTooltipFormatter" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_itemTooltipFormatter" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[scwin.fn_itemtooltip]]></xf:label>
+												<xf:value><![CDATA[scwin.fn_itemtooltip]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[scwin.fn_emptytooltip]]></xf:label>
+												<xf:value><![CDATA[scwin.fn_emptytooltip]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[scwin.fn_noreturntooltip]]></xf:label>
+												<xf:value><![CDATA[scwin.fn_noreturntooltip]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="아이템 정의" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_itemset" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[ItemSet]]></xf:label>
+												<xf:value><![CDATA[itemset]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[BindItemSet]]></xf:label>
+												<xf:value><![CDATA[bindItemset]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[GridViewItemSet]]></xf:label>
+												<xf:value><![CDATA[gridViewItemset]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getFnCalls_onclick" id="btn_getFnCalls" label="함수 호출 기록 확인"
+							style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

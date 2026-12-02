@@ -1,0 +1,320 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] tooltipTime" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261202" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+				<w2:dataList baseNode="list" repeatNode="map" id="dlt_city">
+					<w2:columnInfo>
+						<w2:column id="label" name="label" dataType="text"></w2:column>
+						<w2:column id="value" name="value" dataType="text"></w2:column>
+					</w2:columnInfo>
+					<w2:data use="true">
+						<w2:row>
+							<label><![CDATA[Seoul]]></label>
+							<value><![CDATA[1]]></value>
+						</w2:row>
+						<w2:row>
+							<label><![CDATA[Busan]]></label>
+							<value><![CDATA[2]]></value>
+						</w2:row>
+						<w2:row>
+							<label><![CDATA[Incheon]]></label>
+							<value><![CDATA[3]]></value>
+						</w2:row>
+					</w2:data>
+				</w2:dataList>
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[autoComplete > P > tooltipTime]<br/>AutoComplete 컴포넌트 또는 아이템 리스트창에 마우스가 들어온 후 툴팁이 표시될때까지 기다리는 시간을 설정합니다.",
+    "validation" : [
+        "tooltipDisplay, itemTooltipDisplay 속성에 의해 표시되는 툴팁에만 적용됩니다.",
+        "툴팁이 표시될 때까지 기다릴 시간을 초 단위로 설정합니다.",
+        "'1' 설정 시 1 초 후 툴팁이 표시되며, '0' 설정 시 마우스가 들어온 즉시 툴팁이 표시됩니다.",
+        "속성값을 설정하지 않으면 1 로 적용됩니다.",
+        "tooltip 속성에 의해 표시되는 툴팁에는 적용되지 않습니다.",
+        "툴팁이 표시된 후 마우스가 해당 영역을 나가면 설정 시간만큼 툴팁이 유지됩니다.",
+    ]
+}
+
+// area : 현재 마우스가 있는 영역 / enterTime·enterArea : 마지막 진입 시각·영역 / leaveTime·leaveArea : 마지막 이탈 시각·영역
+// lastItem : 마지막으로 마우스를 올린 아이템 / tipDisplay·balloonDisplay : 직전 툴팁 display
+scwin.gVar = {
+    "area" : "", "enterTime" : 0, "enterArea" : "", "leaveTime" : 0, "leaveArea" : "",
+    "lastItem" : null, "tipDisplay" : "", "balloonDisplay" : ""
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    con_tooltipDisplay.setValue("2");
+
+    // 마우스 진입·이탈 영역과 시각 기록
+    document.addEventListener("mouseover", scwin.trackMouse, true);
+    document.addEventListener("mouseout", scwin.trackMouse, true);
+
+    // 툴팁 표시 이벤트가 없어 DOM 변경으로 표시/숨김을 감지한다
+    new MutationObserver(scwin.watchTooltip).observe(document.body, { "subtree" : true, "childList" : true, "characterData" : true, "attributes" : true, "attributeFilter" : ["style"] });
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        let strTipId = target1.id + "_tooltip";
+        target1.remove();
+
+        // 툴팁 요소(body 직속 {id}_tooltip)는 remove() 후에도 남으므로 지워서 새 Target 의 툴팁만 보이게 한다
+        document.querySelectorAll("[id='" + strTipId + "']").forEach(function (elem) {
+            elem.remove();
+        });
+    }
+    scwin.gVar.area = "";
+    scwin.gVar.enterTime = 0;
+    scwin.gVar.enterArea = "";
+    scwin.gVar.leaveTime = 0;
+    scwin.gVar.leaveArea = "";
+    scwin.gVar.lastItem = null;
+    scwin.gVar.tipDisplay = "";
+    scwin.gVar.balloonDisplay = "";
+
+    $c.gcm.createLabel('label="[전제]\n- 아이템 : Seoul / Busan / Incheon, 생성 시 Seoul 선택\n[절차]\n1. 테스트 대상 AutoComplete 에 마우스 올림 -> 툴팁 표시 확인, 컴포넌트 밖으로 이동 -> 툴팁 숨김 확인\n2. 화살표 버튼으로 리스트창을 열고 아이템에 마우스 올림 -> 툴팁 표시 확인, 리스트창 밖(컴포넌트가 아닌 곳)으로 이동 -> 툴팁 숨김 확인\n[확인]\n- 결과창의 툴팁 표시·숨김까지 걸린 시간(초)"', '', 'label1');
+
+    // 조건 설정 (빈값은 createCList 가 제외 -> 미설정)
+    let properties = {
+        tooltipTime : con_tooltipTime.getValue(),
+        tooltip : con_tooltip.getValue(),
+        tooltipDisplay : con_tooltipDisplay.getText(),
+        itemTooltipDisplay : con_itemTooltipDisplay.getText(),
+    };
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    strTarget += '<w2:itemset nodeset="data:dlt_city">';
+    strTarget += '<w2:label ref="label"></w2:label>';
+    strTarget += '<w2:value ref="value"></w2:value>';
+    strTarget += '</w2:itemset>';
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+
+    // 컴포넌트 툴팁에 표시될 선택 아이템
+    target1.setValue("1");
+};
+
+
+
+// 마우스가 들어온 영역(컴포넌트 / 아이템 리스트창)과 진입·이탈 시각 기록
+// tooltip 속성 툴팁은 mouseout 에서 바로 숨겨지므로 mouseout 의 이동 대상(relatedTarget)으로 이탈을 먼저 기록한다
+scwin.trackMouse = function (e) {
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+    let elem = (e.type === "mouseout") ? e.relatedTarget : e.target;
+    if (elem && !elem.closest) {
+        return;
+    }
+    let nNow = Date.now();
+    let strArea = "";
+    let listElem = elem ? elem.closest("[id='" + target1.id + "_itemTable']") : null;
+    if (listElem) {
+        strArea = "아이템 리스트창";
+    } else if (elem && target1.render.contains(elem)) {
+        strArea = "컴포넌트";
+    }
+
+    if (strArea !== scwin.gVar.area) {
+        if (scwin.gVar.area) {
+            scwin.gVar.leaveTime = nNow;
+            scwin.gVar.leaveArea = scwin.gVar.area;
+        }
+        if (strArea) {
+            scwin.gVar.enterTime = nNow;
+            scwin.gVar.enterArea = strArea;
+        }
+        scwin.gVar.area = strArea;
+    }
+
+    // 아이템을 옮기면 그 아이템의 툴팁 대기가 다시 시작되므로 진입 시각을 갱신한다
+    if (listElem) {
+        let itemElem = elem.closest("td");
+        if (itemElem && itemElem !== scwin.gVar.lastItem) {
+            scwin.gVar.lastItem = itemElem;
+            scwin.gVar.enterTime = nNow;
+        }
+    }
+};
+
+
+
+// 툴팁 표시/숨김 시 걸린 시간 출력 (validation 1~6)
+scwin.watchTooltip = function (mutationList) {
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+    let bottom = wf_body_bottom.getObj("scwin");
+    let nNow = Date.now();
+
+    // tooltipDisplay / itemTooltipDisplay 툴팁 (내용 교체 또는 표시 전환 시)
+    let tipElem = document.querySelector("[id='" + target1.id + "_tooltip']");
+    if (tipElem) {
+        let isContentChanged = false;
+        for (let i = 0; i < mutationList.length; i++) {
+            let elem = mutationList[i].target;
+            if (elem.nodeType === 3) {
+                elem = elem.parentNode;
+            }
+            if (elem === tipElem && mutationList[i].type !== "attributes") {
+                isContentChanged = true;
+            }
+        }
+        let strDisplay = tipElem.style.display;
+        if (strDisplay === "block" && (isContentChanged || scwin.gVar.tipDisplay !== "block")) {
+            let nSec = Math.round((nNow - scwin.gVar.enterTime) / 1000);
+            let strPart = (scwin.gVar.enterArea === "아이템 리스트창") ? "아이템" : scwin.gVar.enterArea;
+            bottom.setReturnValue("툴팁 표시 : " + tipElem.textContent + " / " + strPart + "에 마우스를 올린 후 " + nSec + "초");
+        } else if (strDisplay === "none" && scwin.gVar.tipDisplay === "block") {
+            let nSec = Math.round((nNow - scwin.gVar.leaveTime) / 1000);
+            bottom.setReturnValue("툴팁 숨김 : 마우스가 " + scwin.gVar.leaveArea + " 밖으로 나간 후 " + nSec + "초");
+        }
+        scwin.gVar.tipDisplay = strDisplay;
+    }
+
+    // tooltip 속성 툴팁 (공통 말풍선)
+    let balloonElem = document.querySelector(".w2balloonTip");
+    if (balloonElem) {
+        let strDisplay = balloonElem.style.display;
+        if (strDisplay === "block" && scwin.gVar.balloonDisplay !== "block") {
+            let labelElem = balloonElem.querySelector(".w2balloonTip_label");
+            let nSec = Math.round((nNow - scwin.gVar.enterTime) / 1000);
+            bottom.setReturnValue("tooltip 속성 툴팁 표시 : " + (labelElem ? labelElem.textContent : balloonElem.textContent) + " / 컴포넌트에 마우스를 올린 후 " + nSec + "초");
+        } else if (strDisplay === "none" && scwin.gVar.balloonDisplay === "block") {
+            let nSec = Math.round((nNow - scwin.gVar.leaveTime) / 1000);
+            bottom.setReturnValue("tooltip 속성 툴팁 숨김 : 마우스가 컴포넌트 밖으로 나간 후 " + nSec + "초");
+        }
+        scwin.gVar.balloonDisplay = strDisplay;
+    }
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="tooltipTime" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_tooltipTime" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[0]]></xf:label>
+												<xf:value><![CDATA[0]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[1]]></xf:label>
+												<xf:value><![CDATA[1]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[3]]></xf:label>
+												<xf:value><![CDATA[3]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="tooltip" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:input id="con_tooltip" style="" initValue=""></xf:input>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="tooltipDisplay" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_tooltipDisplay" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="itemTooltipDisplay" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_itemTooltipDisplay" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

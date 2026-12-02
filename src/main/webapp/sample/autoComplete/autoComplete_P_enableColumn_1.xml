@@ -1,0 +1,304 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] enableColumn" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261130" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[autoComplete > P > enableColumn]<br/>특정 아이템의 비활성화 정보를 갖는 컬럼의 ID 를 설정합니다.",
+    "validation" : [
+        "아이템이 BindItemSet 으로 정의된 경우에 동작합니다.",
+        "컬럼 ID 설정 시, 설정된 컬럼의 값이 enableColumnFalseValue 속성값에 있는 경우 해당 아이템은 비활성화 처리됩니다.",
+        "비활성화된 아이템은 아이템 리스트창에 흐리게 표시됩니다.",
+        "비활성화된 아이템은 사용자가 선택할 수 없습니다.",
+        "setValue() 메소드를 사용하여 비활성화된 아이템의 값을 설정하면 해당 아이템이 선택됩니다.",
+    ]
+}
+
+// 리스트창 확인 버튼을 누르는 시점의 리스트창 아이템 상태
+scwin.gVar = { "arrItem" : null };
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 아이템 DataList 생성 (enable_col : 아이템 비활성화 정보 컬럼)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="dlt_city">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="label" name="label" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="value" name="value" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="enable_col" name="enable_col" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_city.setJSON([
+        { "label" : "Seoul", "value" : "1", "enable_col" : "T" },
+        { "label" : "Busan", "value" : "2", "enable_col" : "F" },
+        { "label" : "Incheon", "value" : "3", "enable_col" : "false" },
+        { "label" : "Sejong", "value" : "4", "enable_col" : "Y" }
+    ]);
+
+    con_itemset.setValue("bindItemset");
+    con_enableColumn.setValue("enable_col");
+
+    // 리스트창 확인 버튼 클릭 시 목록이 먼저 닫히므로 mousedown capture 단계에서 아이템 상태를 기록
+    btn_getListInfo.render.addEventListener("mousedown", scwin.captureListState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+    scwin.gVar.arrItem = null;
+
+    $c.gcm.createLabel('label="[전제]\n- enableColumnFalseValue=false,F 고정\n- 아이템(enableColumn 조건 enable_col 컬럼 값) : Seoul(T) / Busan(F) / Incheon(false) / Sejong(Y)\n[절차]\n1. 화살표 버튼으로 리스트창을 연 상태에서 리스트창 확인\n2. 리스트창에서 Busan 클릭 -> 선택 확인\n3. 입력창에 Busan 입력 후 Enter -> 선택 확인\n4. value 에서 값 선택 후 setValue 버튼 클릭"', '', 'label1');
+
+    let properties = {
+        enableColumn : con_enableColumn.getValue(),
+    }
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' enableColumnFalseValue="false,F" style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    if (con_itemset.getValue() === "bindItemset") {
+        // BindItemSet (DataList 바인딩)
+        strTarget += '<w2:itemset nodeset="data:dlt_city">';
+        strTarget += '<w2:label ref="label"></w2:label>';
+        strTarget += '<w2:value ref="value"></w2:value>';
+        strTarget += '</w2:itemset>';
+    } else {
+        // ItemSet (아이템 직접 정의, 같은 Label/Value 와 enable_col 값)
+        let arrRow = dlt_city.getAllJSON();
+        for (let i = 0; i < arrRow.length; i++) {
+            strTarget += '<w2:item>';
+            strTarget += '<w2:label>' + arrRow[i].label + '</w2:label>';
+            strTarget += '<w2:value>' + arrRow[i].value + '</w2:value>';
+            strTarget += '<enable_col>' + arrRow[i].enable_col + '</enable_col>';
+            strTarget += '</w2:item>';
+        }
+    }
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 버튼 mousedown 시점(목록이 닫히기 전)의 리스트창 아이템별 비활성화 여부와 글자색 기록
+scwin.captureListState = function (e) {
+    scwin.gVar.arrItem = null;
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    if (!itemTableElem) {
+        return;
+    }
+    let objStyle = getComputedStyle(itemTableElem);
+    if (objStyle.display === "none" || objStyle.visibility === "hidden") {
+        return;
+    }
+
+    scwin.gVar.arrItem = [];
+    let rowList = itemTableElem.querySelectorAll("[id='" + target1.id + "_itemTable_main'] tr");
+    for (let i = 0; i < rowList.length; i++) {
+        if (rowList[i].offsetHeight > 0) {
+            let colElem = rowList[i].querySelector("td") || rowList[i];
+            scwin.gVar.arrItem.push({
+                "label" : rowList[i].textContent.trim(),
+                "disabled" : rowList[i].getAttribute("data-wqdisabled") === "true",
+                "color" : getComputedStyle(colElem).color
+            });
+        }
+    }
+};
+
+
+
+// 리스트창 아이템별 비활성화 여부와 글자색 출력 (validation 1, 2, 3)
+scwin.btn_getListInfo_onclick = function (e) {
+    let bottom = wf_body_bottom.getObj("scwin");
+    let arrItem = scwin.gVar.arrItem;
+    if (!arrItem) {
+        bottom.setReturnValue("리스트창 열림 : false");
+        return;
+    }
+
+    let arrState = [];
+    let arrColor = [];
+    for (let i = 0; i < arrItem.length; i++) {
+        arrState.push(arrItem[i].label + "(" + (arrItem[i].disabled ? "비활성" : "활성") + ")");
+        arrColor.push(arrItem[i].label + " " + arrItem[i].color);
+    }
+    bottom.setReturnValue("아이템 정의 : " + con_itemset.getText() + " / enableColumn : " + con_enableColumn.getValue() + " -> 리스트창 아이템 : " + arrState.join(" / "));
+    bottom.setReturnValue("글자색 : " + arrColor.join(" / "));
+};
+
+
+
+// 현재 선택 아이템 출력 (validation 4, 5)
+scwin.btn_getSelected_onclick = function (e) {
+    wf_body_bottom.getObj("scwin").setReturnValue("선택 인덱스 : " + target1.getSelectedIndex() + " / Label : " + target1.getText() + " / Value : " + target1.getValue());
+};
+
+
+
+// 비활성화된 아이템 값을 setValue 로 설정 후 선택 아이템 출력 (validation 5)
+scwin.btn_setValue_onclick = function (e) {
+    let strValue = par_value.getValue();
+    target1.setValue(strValue);
+    wf_body_bottom.getObj("scwin").setReturnValue("setValue(" + strValue + ") -> 선택 인덱스 : " + target1.getSelectedIndex() + " / Label : " + target1.getText() + " / Value : " + target1.getValue());
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="enableColumn" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_enableColumn" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[enable_col]]></xf:label>
+												<xf:value><![CDATA[enable_col]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="아이템 정의" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_itemset" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[BindItemSet]]></xf:label>
+												<xf:value><![CDATA[bindItemset]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[ItemSet]]></xf:label>
+												<xf:value><![CDATA[itemset]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="value" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 id="par_value" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[1 (Seoul)]]></xf:label>
+												<xf:value><![CDATA[1]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2 (Busan)]]></xf:label>
+												<xf:value><![CDATA[2]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[3 (Incheon)]]></xf:label>
+												<xf:value><![CDATA[3]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[4 (Sejong)]]></xf:label>
+												<xf:value><![CDATA[4]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getListInfo_onclick" id="btn_getListInfo" label="리스트창 확인"
+							style=""></w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getSelected_onclick" id="btn_getSelected" label="선택 확인"
+							style=""></w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_setValue_onclick" id="btn_setValue" label="setValue"
+							style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

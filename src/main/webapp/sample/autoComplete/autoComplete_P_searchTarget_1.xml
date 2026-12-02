@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] searchTarget" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261201" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// 담당 범위 : 검색 비교 대상(label / 미설정 / value / both), label·value 의 편집 모드 표시값, search·caseSensitive 연관 @spec
+//  - both 의 편집 모드 표시값(displayModeSync false/true) 과 리스트창 표시 형식(displayMode) 은 autoComplete_P_searchTarget_2.xml 에서 검증
+//  - 분리 사유 : 단일 샘플이면 con 옵션 5개(searchTarget, search, caseSensitive, displayModeSync, displayMode) 로 UT_01 분리 기준(5개 이상) 해당
+scwin.tData = {
+    "description" : "[autoComplete > P > searchTarget]<br/>입력값으로 아이템을 검색할 때 비교할 아이템 값을 설정합니다.",
+    "validation" : [
+        "label 설정 시, 입력값을 아이템의 Label 과 비교하여 검색합니다. 편집 모드로 전환되면 선택된 아이템의 Label 값이 입력창에 표시됩니다.",
+        "미설정 시, 입력값을 아이템의 Label 과 비교하여 검색합니다. 편집 모드로 전환되면 선택된 아이템의 Label 값이 입력창에 표시됩니다.",
+        "value 설정 시, 입력값을 아이템의 Value 와 비교하여 검색합니다. 편집 모드로 전환되면 선택된 아이템의 Value 값이 입력창에 표시됩니다.",
+        "both 설정 시, 입력값을 아이템의 Label 과 Value 에 모두 비교하여 둘 중 하나라도 조건에 맞으면 검색합니다.",
+        "입력값과 아이템 값을 비교하는 방식은 search 속성값에 따라 달라집니다.",
+        "caseSensitive='false' 이면 영문 대소문자를 구분하지 않고 검색합니다."
+    ]
+}
+
+// 아이템 (Label / Value)
+//  - Label 과 Value 의 첫 글자를 다르게 두어 searchTarget 별 검색 결과가 갈리게 한다
+//    ex) 'A' 입력 시 label -> Apple, Avocado / value -> Banana / both -> Apple, Banana, Avocado
+//  - 'a' 입력 시 caseSensitive 미설정·true -> 검색 안 됨 / false -> 'A' 와 동일
+//  - search 비교 : 'an' (contain + label -> Banana), '100' (contain + value -> 전체 / start -> 없음), 'A100' (none + value -> Banana)
+scwin.arrItem = [
+    { "label" : "Apple", "value" : "B100" },
+    { "label" : "Banana", "value" : "A100" },
+    { "label" : "Cherry", "value" : "C100" },
+    { "label" : "Avocado", "value" : "D100" }
+];
+
+// 사용자가 입력한 값, 버튼 mousedown 시점의 리스트창 아이템 / 입력창 상태
+scwin.gVar = { "typedValue" : "", "arrView" : [], "stateInfo" : "" };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값(미설정) 명시 설정
+    con_searchTarget.setSelectedIndex(0);
+    con_search.setSelectedIndex(0);
+    con_caseSensitive.setValue("1");
+
+    // 버튼 클릭 시 포커스가 버튼으로 옮겨가 목록이 닫히고 편집 모드가 풀리므로 mousedown capture 단계에서 상태를 기록
+    btn_getSearchInfo.render.addEventListener("mousedown", scwin.captureState, true);
+    btn_getEditInfo.render.addEventListener("mousedown", scwin.captureState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제] 아이템(Label / Value) : Apple / B100, Banana / A100, Cherry / C100, Avocado / D100\n[절차]\n1. 결과창 clear -> AutoComplete 클릭 -> A, a, an, 100, A100 중 하나 입력 -> 리스트창이 열린 상태에서 검색 결과 확인\n2. 화살표 버튼으로 목록을 열어 Banana 선택 -> 값 표시 영역 클릭 -> 입력창이 편집 모드인 채로 편집 모드 표시값 확인"', '', 'label1');
+
+    scwin.gVar.typedValue = "";
+    scwin.gVar.arrView = [];
+    scwin.gVar.stateInfo = "";
+
+    // 미설정 옵션은 createCList 가 속성에서 제외 (gdl_boolean 은 getText 로 읽는다)
+    let properties = {
+        searchTarget : con_searchTarget.getValue(),
+        search : con_search.getValue(),
+        caseSensitive : con_caseSensitive.getText()
+    }
+
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    scwin.arrItem.forEach(function (item) {
+        strTarget += '<w2:item><w2:label>' + item.label + '</w2:label><w2:value>' + item.value + '</w2:value></w2:item>';
+    });
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+
+    // 편집이 끝나면 입력창의 표시값이 선택된 아이템으로 바뀌므로 사용자가 입력한 값을 따로 기록
+    document.querySelector("input[id='" + target1.id + "_input']").addEventListener("input", function (e) {
+        scwin.gVar.typedValue = e.target.value;
+    });
+};
+
+
+
+// 버튼 mousedown 시점(목록이 닫히고 편집 모드가 풀리기 전)의 리스트창 아이템과 입력창 상태 기록
+//  - 편집 모드 : 값 표시 영역이 숨겨지고 입력창이 표시된 상태
+scwin.captureState = function (e) {
+    scwin.gVar.arrView = [];
+
+    let inputElem = document.querySelector("[id='" + target1.id + "_input']");
+    let labelElem = document.querySelector("[id='" + target1.id + "_label']");
+    if (inputElem.offsetWidth > 0 && labelElem.offsetWidth === 0) {
+        scwin.gVar.stateInfo = "편집 모드 입력창 값 : " + inputElem.value;
+    } else {
+        scwin.gVar.stateInfo = "편집 모드 아님 (입력창 표시 텍스트 : " + labelElem.textContent + ")";
+    }
+
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    if (!itemTableElem) {
+        return;
+    }
+    let objStyle = getComputedStyle(itemTableElem);
+    if (objStyle.display === "none" || objStyle.visibility === "hidden") {
+        return;
+    }
+
+    // 숨겨진 Row 는 제외하고 화면에 보이는 아이템만 수집
+    let rowList = itemTableElem.querySelectorAll("[id='" + target1.id + "_itemTable_main'] tr");
+    for (let i = 0; i < rowList.length; i++) {
+        if (rowList[i].offsetHeight > 0) {
+            scwin.gVar.arrView.push(rowList[i].textContent.trim());
+        }
+    }
+};
+
+
+
+// 입력값으로 검색된 아이템 출력 (validation 1 ~ 6)
+scwin.btn_getSearchInfo_onclick = function (e) {
+    let strItem = scwin.gVar.arrView.length > 0 ? scwin.gVar.arrView.join(", ") : "없음";
+    wf_body_bottom.getObj("scwin").setReturnValue("입력값 : " + scwin.gVar.typedValue + " -> 검색된 아이템 : " + strItem);
+};
+
+
+
+// 선택된 아이템과 편집 모드 입력창 값 출력 (validation 1, 2, 3)
+scwin.btn_getEditInfo_onclick = function (e) {
+    wf_body_bottom.getObj("scwin").setReturnValue("선택된 아이템(Label / Value) : " + target1.getText() + " / " + target1.getValue() + " -> " + scwin.gVar.stateInfo);
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="searchTarget" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_searchTarget" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[label]]></xf:label>
+												<xf:value><![CDATA[label]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[value]]></xf:label>
+												<xf:value><![CDATA[value]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[both]]></xf:label>
+												<xf:value><![CDATA[both]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="search" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_search" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[start]]></xf:label>
+												<xf:value><![CDATA[start]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[contain]]></xf:label>
+												<xf:value><![CDATA[contain]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[none]]></xf:label>
+												<xf:value><![CDATA[none]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="caseSensitive" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_caseSensitive" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style=""></xf:group>
+								<xf:group tagname="td" class="w2tb_td" style=""></xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getSearchInfo_onclick" id="btn_getSearchInfo" label="검색 결과 확인"
+							style=""></w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getEditInfo_onclick" id="btn_getEditInfo" label="편집 모드 표시값 확인"
+							style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

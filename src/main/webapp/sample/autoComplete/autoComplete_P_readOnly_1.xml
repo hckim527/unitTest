@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] readOnly" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261130" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[autoComplete > P > readOnly]<br/>AutoComplete 컴포넌트의 읽기전용(readonly) 상태를 설정합니다.",
+    "validation" : [
+        "true 설정 시, 컴포넌트를 읽기전용(readonly) 상태로 설정하고 최상위 요소에 'w2autoComplete_readonly' 클래스가 추가됩니다.",
+        "false 설정 시 또는 미설정 시, 컴포넌트의 읽기전용(readonly) 상태를 해제합니다.",
+        "읽기전용(readonly) 상태일때 사용자는 입력창에 검색어를 입력하거나 편집할 수 없습니다.",
+        "읽기전용(readonly) 상태일때 화살표키로 아이템을 선택할 수 없습니다.",
+        "읽기전용(readonly) 상태일때 disabled 속성과 달리 컴포넌트는 포커스를 받을 수 있고, 마우스/키보드 관련 이벤트도 발생합니다.",
+        "읽기전용(readonly) 상태일때 컴포넌트가 포커스를 잃어도 onblur 이벤트는 발생하지 않습니다."
+    ]
+}
+
+
+
+scwin.gVar = {
+    "arrKey" : [],      // 결과 출력 전까지 누른 키 목록
+    "timer" : null      // 키 입력 후 결과 출력 타이머
+};
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (true)
+    con_readOnly.setValue("2");
+
+    // target1 (입력창·리스트창 포함) 에서 누른 키의 결과(입력창 글자·리스트창·선택값) 출력
+    document.addEventListener("keydown", scwin.handleKeydown, true);
+    document.addEventListener("keyup", scwin.handleKeyup, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 컴포넌트 있으면 삭제
+    if (typeof label1 !== 'undefined') {
+        label1.remove();
+    }
+
+    if (typeof input_prev !== 'undefined') {
+        input_prev.remove();
+    }
+
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제] 위 "이전 입력" 입력창은 포커스 이동용, 아래가 테스트 대상 AutoComplete\n[절차]\n1. readOnly 선택 -> Target 재생성 -> 출력 확인\n2. 결과창 clear -> AutoComplete 클릭 -> au 입력 -> Backspace -> "이전 입력" 입력창 클릭\n3. 결과창 clear -> AutoComplete 클릭 -> Ctrl+A 후 auto 입력 -> 아래 화살표키 2회 -> Enter -> "이전 입력" 입력창 클릭\n[확인]\n- 키를 누를 때마다 출력되는 입력창 글자 / 리스트창 열림 / 선택값\n- 결과창의 이벤트 발생 여부 (onblur 포함)"', '', 'label1');
+
+    scwin.gVar.arrKey = [];
+    if (scwin.gVar.timer) {
+        clearTimeout(scwin.gVar.timer);
+        scwin.gVar.timer = null;
+    }
+
+    // 포커스 이동 대상
+    await $c.gcm.createBasicInput('', '', 'input_prev');
+    input_prev.setValue("이전 입력");
+
+    // 미설정 옵션은 속성 자체를 넣지 않는다 (createCList 가 빈값 키 제외)
+    let properties = {
+        readOnly : con_readOnly.getText(),
+    }
+
+    let cList = $c.gcm.createCList(properties);
+
+    let eList = $c.gcm.createEList(["onmousedown", "onclick", "onfocus", "onkeydown", "onblur", "onviewchange"]);
+
+    // comp 생성 함수 호출
+    await $c.gcm.createBasicAutoComplete(cList, eList);
+
+    scwin.printCompState();
+};
+
+
+
+// validation 1, 2 판정 출력 : 최상위 요소의 class, 입력 요소의 readonly 속성
+scwin.printCompState = function () {
+    let inputElem = document.querySelector("[id='" + target1.id + "_input']");
+    let strReadOnly = (con_readOnly.getText() === "") ? "미설정" : con_readOnly.getText();
+
+    wf_body_bottom.getObj("scwin").setReturnValue("readOnly " + strReadOnly + " -> class : " + target1.render.className.trim() + " / 입력 요소 readonly 속성 : " + inputElem.hasAttribute("readonly"));
+};
+
+
+
+// 아이템 리스트창 열림 여부
+scwin.isListOpen = function () {
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    if (!itemTableElem) {
+        return false;
+    }
+    let objStyle = getComputedStyle(itemTableElem);
+    return objStyle.display !== "none" && objStyle.visibility !== "hidden" && itemTableElem.offsetHeight > 0;
+};
+
+
+
+// 포커스가 target1 (입력창·리스트창 포함) 안에 있는지 여부
+scwin.isTargetFocused = function () {
+    if (typeof target1 === 'undefined') {
+        return false;
+    }
+    let elActive = document.activeElement;
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    return target1.render.contains(elActive) || (!!itemTableElem && itemTableElem.contains(elActive));
+};
+
+
+
+// target1 에서 누른 키 기록 (보조키 단독·조합은 제외)
+scwin.handleKeydown = function (e) {
+    if (["Control", "Shift", "Alt", "Meta"].indexOf(e.key) !== -1 || e.ctrlKey || e.altKey || e.metaKey) {
+        return;
+    }
+    if (!scwin.isTargetFocused()) {
+        return;
+    }
+    if (scwin.gVar.timer) {
+        clearTimeout(scwin.gVar.timer);
+        scwin.gVar.timer = null;
+    }
+    scwin.gVar.arrKey.push(e.key);
+};
+
+
+
+// 키 입력 후 결과 출력 (검색 지연 이후 상태 확인) - validation 3, 4 판정 출력
+scwin.handleKeyup = function (e) {
+    if (scwin.gVar.arrKey.length === 0) {
+        return;
+    }
+    if (scwin.gVar.timer) {
+        clearTimeout(scwin.gVar.timer);
+    }
+    scwin.gVar.timer = setTimeout(function () {
+        scwin.gVar.timer = null;
+        let strKey = scwin.gVar.arrKey.join(", ");
+        scwin.gVar.arrKey = [];
+
+        let inputElem = document.querySelector("[id='" + target1.id + "_input']");
+        let strInput = (inputElem && inputElem.offsetWidth > 0) ? inputElem.value : "(입력창 닫힘)";
+        wf_body_bottom.getObj("scwin").setReturnValue(strKey + " -> 입력창 : " + strInput + " / 리스트창 열림 : " + scwin.isListOpen() + " / 선택값 : " + target1.getText() + "(" + target1.getValue() + ")");
+    }, 300);
+};
+
+
+
+// 테스트 샘플의 이벤트 처리 (validation 5)
+scwin.target1_onmousedown = function (e) {
+    wf_body_bottom.getObj("scwin").setReturnValue("=====target1_onmousedown 이벤트 발생=====");
+};
+
+
+
+// 테스트 샘플의 이벤트 처리 (validation 5)
+scwin.target1_onclick = function (e) {
+    wf_body_bottom.getObj("scwin").setReturnValue("=====target1_onclick 이벤트 발생=====");
+};
+
+
+
+// 테스트 샘플의 이벤트 처리 (validation 5)
+scwin.target1_onfocus = function (e) {
+    wf_body_bottom.getObj("scwin").setReturnValue("=====target1_onfocus 이벤트 발생=====");
+};
+
+
+
+// 테스트 샘플의 이벤트 처리 (validation 5)
+scwin.target1_onkeydown = function (e) {
+    wf_body_bottom.getObj("scwin").setReturnValue("=====target1_onkeydown 이벤트 발생=====");
+};
+
+
+
+// 테스트 샘플의 이벤트 처리 (validation 6)
+scwin.target1_onblur = function (e) {
+    wf_body_bottom.getObj("scwin").setReturnValue("=====target1_onblur 이벤트 발생=====");
+};
+
+
+
+// 아이템 선택 변경 확인 (validation 4)
+scwin.target1_onviewchange = function (info) {
+    wf_body_bottom.getObj("scwin").setReturnValue("=====target1_onviewchange 이벤트 발생=====");
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="readOnly" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_readOnly" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>
