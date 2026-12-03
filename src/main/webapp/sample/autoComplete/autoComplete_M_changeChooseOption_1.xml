@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] changeChooseOption" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261202" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// https://inswave01.atlassian.net/browse/WAEA-1687
+// 테스트 설명, 유효성 값 설정
+// 담당 범위(3개 분할 중 _1) : newValue / newLabel 파라미터, chooseOption=false 일때 아이템 추가·인덱스 증가
+//  - _2 : mandatory=true 유효성 체크
+//  - _3 : useLocale, chooseOptionLabelLocaleRef 다국어 미적용
+scwin.tData = {
+    "description" : "[autoComplete > M > changeChooseOption]<br/>chooseOption 속성으로 추가된 '선택 안내' 아이템의 Value, Label 값을 변경합니다.",
+    "validation" : [
+        "newValue(필수) 파라미터로 '선택 안내' 아이템의 Value 값을 설정합니다.",
+        "newLabel(필수) 파라미터로 '선택 안내' 아이템의 Label 값을 설정합니다.",
+        "chooseOption='false' 일때 메소드 실행 시 '선택 안내' 아이템이 첫번째 아이템으로 추가됩니다.",
+        "chooseOption='false' 일때 메소드 실행 시 chooseOption 속성은 'true' 로 설정되고 나머지 아이템의 인덱스가 1 씩 증가합니다.",
+    ]
+}
+
+// 아이템
+scwin.arrCity = [
+    { "label" : "서울", "value" : "SEL" },
+    { "label" : "부산", "value" : "BSN" },
+    { "label" : "대구", "value" : "DGU" },
+    { "label" : "인천", "value" : "ICN" }
+];
+
+// 리스트창 확인 버튼을 누르는 시점의 리스트창 아이템
+scwin.gVar = { "arrListItem" : [] };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 기본값 설정 (gdl_boolean 코드값 : 미설정="1" / true="2" / false="3")
+    con_chooseOption.setValue("3");
+
+    // 리스트창 확인 버튼 클릭 시 목록이 먼저 닫히므로 mousedown capture 단계에서 리스트창 아이템을 기록
+    btn_getListItem.render.addEventListener("mousedown", scwin.captureListState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제] 아이템(Label / Value) : 서울 / SEL, 부산 / BSN, 대구 / DGU, 인천 / ICN\n[절차]\n1. 조건 선택 -> Target 재생성 -> 상태 확인 -> changeChooseOption\n2. 화살표 버튼으로 목록을 열어 대구 선택 -> changeChooseOption\n3. 화살표 버튼으로 목록을 열었다 닫음 -> changeChooseOption -> 목록을 다시 열고 리스트창 확인\n[확인] 아이템 순서, chooseOption 속성, 선택 아이템과 입력창 표시"', '', 'label1');
+
+    // gdl_boolean 은 getText 로 읽는다 (미설정은 createCList 가 속성에서 제외)
+    let properties = {
+        chooseOption : con_chooseOption.getText(),
+    };
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    for (let i = 0; i < scwin.arrCity.length; i++) {
+        strTarget += '<w2:item>';
+        strTarget += '<w2:label>' + scwin.arrCity[i].label + '</w2:label>';
+        strTarget += '<w2:value>' + scwin.arrCity[i].value + '</w2:value>';
+        strTarget += '</w2:item>';
+    }
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 리스트창 요소가 화면에 표시된 상태인지 반환
+scwin.isVisible = function (elem) {
+    if (!elem) {
+        return false;
+    }
+    let objStyle = getComputedStyle(elem);
+    return objStyle.display !== "none" && objStyle.visibility !== "hidden";
+};
+
+
+
+// 버튼 mousedown 시점(목록이 닫히기 전)의 리스트창 표시 아이템 기록
+scwin.captureListState = function (e) {
+    scwin.gVar.arrListItem = [];
+
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    if (scwin.isVisible(itemTableElem)) {
+        let rowList = itemTableElem.querySelectorAll("[id='" + target1.id + "_itemTable_main'] tr");
+        for (let i = 0; i < rowList.length; i++) {
+            if (rowList[i].offsetHeight > 0) {
+                scwin.gVar.arrListItem.push(rowList[i].textContent);
+            }
+        }
+    }
+};
+
+
+
+// 아이템 목록, chooseOption 속성, 선택 아이템과 입력창 표시 출력 (validation 1 ~ 4)
+scwin.printState = function (strHead) {
+    let bottom = wf_body_bottom.getObj("scwin");
+
+    let arrItem = [];
+    let nCount = target1.getItemCount();
+    for (let i = 0; i < nCount; i++) {
+        let objItem = target1.getItem(i);
+        arrItem.push(i + " " + objItem.label + "(" + objItem.value + ")");
+    }
+    bottom.setReturnValue(strHead + " -> 아이템 : " + arrItem.join(" / "));
+
+    let strLabel = document.querySelector("[id='" + target1.id + "_label']").textContent;
+    bottom.setReturnValue("chooseOption 속성 : " + target1.options.chooseOption
+        + " / 선택 아이템 : 인덱스 " + target1.getSelectedIndex()
+        + " / getText() : " + target1.getText()
+        + " / getValue() : " + target1.getValue()
+        + " / 입력창 표시 : " + strLabel);
+};
+
+
+
+// 현재 상태 출력 (changeChooseOption 실행 전 비교용)
+scwin.btn_getState_onclick = function (e) {
+    scwin.printState("상태");
+};
+
+
+
+// changeChooseOption 실행 (validation 1 ~ 4)
+scwin.btn_changeChooseOption_onclick = function (e) {
+    let newValue = par_newValue.getValue();
+    let newLabel = par_newLabel.getValue();
+
+    target1.changeChooseOption(newValue, newLabel);
+
+    scwin.printState("changeChooseOption(" + newValue + ", " + newLabel + ")");
+};
+
+
+
+// 리스트창에 표시된 아이템 출력 (validation 2, 3)
+scwin.btn_getListItem_onclick = function (e) {
+    if (scwin.gVar.arrListItem.length > 0) {
+        wf_body_bottom.getObj("scwin").setReturnValue("리스트창 아이템 : " + scwin.gVar.arrListItem.join(" / "));
+    }
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="chooseOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_chooseOption" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="newValue" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:input id="par_newValue" style="" initValue="0"></xf:input>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="newLabel" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:input id="par_newLabel" style="" initValue="-choose-"></xf:input>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_changeChooseOption_onclick" id="btn_changeChooseOption" label="changeChooseOption"
+							style=""></w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getState_onclick" id="btn_getState" label="상태 확인" style=""></w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getListItem_onclick" id="btn_getListItem" label="리스트창 확인"
+							style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

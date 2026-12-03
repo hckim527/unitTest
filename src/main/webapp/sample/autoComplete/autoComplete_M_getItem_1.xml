@@ -1,0 +1,329 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] getItem" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261202" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// 담당 범위(2개 분할 중 _1) : index 파라미터 / allOption, chooseOption 포함 인덱스 / 반환값(label, orgLabel, value) / 검색어 입력 상태의 인덱스
+//  - _2 : visibleColumn 으로 숨겨진 아이템, sortOption 정렬 순서 기준 인덱스 (BindItemSet 전제)
+//  - 분리 사유 : 단일 샘플이면 con 옵션 5개(displayMode, allOption, chooseOption, visibleColumn, sortOption) 로 UT_01 분리 기준(5개 이상) 해당
+//  - 조합 수 : displayMode 3 x allOption 3 x chooseOption 3 x index 9 x 검색어 2 -> pairwise 27
+scwin.tData = {
+    "description" : "[autoComplete > M > getItem]<br/>아이템의 인덱스값을 사용하여 특정 아이템의 정보를 반환합니다.",
+    "validation" : [
+        "index(필수) 파라미터로 정보를 조회할 아이템의 인덱스를 설정합니다.",
+        "인덱스는 0 부터 시작하며 allOption, chooseOption 속성으로 추가된 아이템을 포함한 전체 아이템을 기준으로 인덱스가 설정됩니다.",
+        "파라미터의 인덱스에 해당하는 아이템의 정보를 JSON 객체로 반환합니다.",
+        "파라미터를 설정하지 않았거나 인덱스에 해당하는 아이템이 없으면 undefined 를 반환합니다.",
+        "result.label 은 displayMode 속성이 적용된 아이템의 라벨 표시값을 갖습니다.",
+        "result.orgLabel 은 displayMode 속성이 적용되지 않은 아이템의 Label 값을 갖습니다.",
+        "result.value 는 아이템의 Value 값을 갖습니다.",
+        "입력창에 검색어를 입력한 상태에서도 검색 결과가 아닌 전체 아이템을 기준으로 인덱스가 적용됩니다.",
+        "allOption, chooseOption 속성으로 추가된 아이템은 label, orgLabel 이 같은 값을 갖습니다.",
+    ]
+}
+
+// 아이템
+scwin.arrNation = [
+    { "label" : "대한민국", "value" : "0082" },
+    { "label" : "일본", "value" : "0081" },
+    { "label" : "미국", "value" : "0001" },
+    { "label" : "독일", "value" : "0049" }
+];
+
+// getItem 버튼을 누르는 시점의 입력창 검색어와 리스트창 아이템
+scwin.gVar = { "strKeyword" : "", "arrListItem" : [] };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (displayMode=label delim value, allOption/chooseOption 미설정, index=0)
+    //  gdl_boolean 바인딩 항목의 코드값 : 미설정="1" / true="2" / false="3"
+    con_displayMode.setValue("label delim value");
+    con_allOption.setValue("1");
+    con_chooseOption.setValue("1");
+    par_index.setValue("0");
+
+    // getItem 버튼 클릭 시 목록이 먼저 닫히므로 mousedown capture 단계에서 검색어와 리스트창 아이템을 기록
+    btn_getItem.render.addEventListener("mousedown", scwin.captureListState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- 아이템(Label / Value) : 대한민국 / 0082, 일본 / 0081, 미국 / 0001, 독일 / 0049\n- displayMode 구분자 : 콜론 2개(::)\n[절차]\n1. 조건 선택 -> Target 재생성 -> index 선택 -> getItem 버튼\n2. 입력창에 미 입력 -> 리스트창이 열린 상태에서 getItem 버튼"', '', 'label1');
+
+    // 미설정 옵션은 createCList 가 속성에서 제외 (gdl_boolean 은 getText 로 읽는다)
+    //  - delimiter 는 가이드 예시와 같은 :: 로 고정 (displayMode 가 Label 과 Value 를 함께 표시할 때만 사용)
+    let properties = {
+        displayMode : con_displayMode.getValue(),
+        allOption : con_allOption.getText(),
+        chooseOption : con_chooseOption.getText(),
+        delimiter : "::"
+    }
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    for (let i = 0; i < scwin.arrNation.length; i++) {
+        strTarget += '<w2:item>';
+        strTarget += '<w2:label>' + scwin.arrNation[i].label + '</w2:label>';
+        strTarget += '<w2:value>' + scwin.arrNation[i].value + '</w2:value>';
+        strTarget += '</w2:item>';
+    }
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 버튼 mousedown 시점(목록이 닫히기 전)의 입력창 검색어와 리스트창 표시 아이템 기록
+scwin.captureListState = function (e) {
+    scwin.gVar.strKeyword = "";
+    scwin.gVar.arrListItem = [];
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    if (!itemTableElem) {
+        return;
+    }
+    let objStyle = getComputedStyle(itemTableElem);
+    if (objStyle.display === "none" || objStyle.visibility === "hidden") {
+        return;
+    }
+
+    scwin.gVar.strKeyword = target1.render.querySelector("input").value;
+    let rowList = itemTableElem.querySelectorAll("[id='" + target1.id + "_itemTable_main'] tr");
+    for (let i = 0; i < rowList.length; i++) {
+        if (rowList[i].offsetHeight > 0) {
+            scwin.gVar.arrListItem.push(rowList[i].textContent);
+        }
+    }
+};
+
+
+
+// getItem 실행 (validation 1 ~ 9)
+scwin.btn_getItem_onclick = function (e) {
+    let bottom = wf_body_bottom.getObj("scwin");
+
+    // validation 8 : 리스트창이 열린 상태(검색어 입력)에서 실행한 경우 검색어와 검색 결과 출력
+    if (scwin.gVar.arrListItem.length > 0) {
+        bottom.setReturnValue("검색어 : " + scwin.gVar.strKeyword + " / 리스트창 아이템 : " + scwin.gVar.arrListItem.join(" / "));
+    }
+
+    let index = par_index.getValue();
+    let objItem;
+    let strCall;
+    if (index === "") {
+        // index 생략
+        objItem = target1.getItem();
+        strCall = "getItem()";
+    } else {
+        objItem = target1.getItem(Number(index));
+        strCall = "getItem(" + index + ")";
+    }
+
+    // 반환 객체에서 가이드에 명시된 label, orgLabel, value 만 출력
+    let strResult;
+    if (objItem === undefined) {
+        strResult = "undefined";
+    } else {
+        strResult = JSON.stringify({ "label" : objItem.label, "orgLabel" : objItem.orgLabel, "value" : objItem.value });
+    }
+    bottom.setReturnValue(strCall + " -> " + strResult);
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="displayMode" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_displayMode" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[value]]></xf:label>
+												<xf:value><![CDATA[value]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[label delim value]]></xf:label>
+												<xf:value><![CDATA[label delim value]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="allOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_allOption" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="chooseOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_chooseOption" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="index" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="par_index" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[-1]]></xf:label>
+												<xf:value><![CDATA[-1]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[0]]></xf:label>
+												<xf:value><![CDATA[0]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[1]]></xf:label>
+												<xf:value><![CDATA[1]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2]]></xf:label>
+												<xf:value><![CDATA[2]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[3]]></xf:label>
+												<xf:value><![CDATA[3]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[4]]></xf:label>
+												<xf:value><![CDATA[4]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[5]]></xf:label>
+												<xf:value><![CDATA[5]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[6]]></xf:label>
+												<xf:value><![CDATA[6]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getItem_onclick" id="btn_getItem" label="getItem" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

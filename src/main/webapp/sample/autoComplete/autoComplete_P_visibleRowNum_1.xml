@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] visibleRowNum" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261202" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+//  - _1 : 아이템 직접 정의 시 visibleRowNum 값 / 미설정 / allOption, chooseOption / 검색 결과에 따른 리스트창 높이와 세로 스크롤
+//  - _2 : 아이템이 GridViewItemSet 으로 정의된 경우 'Style Property' 탭 VisibleRowNum 우선 적용
+//  - 분리 사유 : GridViewItemSet 우선순위는 아이템 정의 방식과 GridViewItemSet 쪽 VisibleRowNum 조건이 추가로 필요해 검증 축이 다름
+scwin.tData = {
+    "description" : "[autoComplete > P > visibleRowNum]<br/>AutoComplete 컴포넌트의 아이템 리스트창에 한번에 표시될 아이템의 갯수를 설정합니다.",
+    "validation" : [
+        "숫자 설정 시, 아이템 리스트창에 한번에 표시될 아이템의 갯수를 설정합니다.",
+        "'0' 을 설정할 경우 아이템 리스트창의 높이가 0 이 되어 정상적으로 표시되지 않으므로 '2' 이상의 적절한 값으로 설정하여야 합니다.",
+        "속성값을 설정하지 않으면 '5' 로 적용됩니다.",
+        "아이템 전체 갯수가 visibleRowNum 속성값보다 큰 경우 아이템 리스트창에 세로 스크롤이 표시됩니다.",
+        "allOption, chooseOption 속성에 의해 추가된 아이템도 갯수에 포함됩니다.",
+        "검색된 아이템의 갯수가 visibleRowNum 속성값보다 작으면 아이템 리스트창의 높이는 그 갯수에 맞게 줄어듭니다."
+    ]
+}
+
+// 컴포넌트에 설정된 아이템 (8개)
+scwin.arrCity = [
+    { "label" : "Seoul", "value" : "SEL" },
+    { "label" : "Busan", "value" : "PUS" },
+    { "label" : "Incheon", "value" : "ICN" },
+    { "label" : "Daegu", "value" : "TAE" },
+    { "label" : "Daejeon", "value" : "DJN" },
+    { "label" : "Gwangju", "value" : "KWJ" },
+    { "label" : "Ulsan", "value" : "USN" },
+    { "label" : "Suwon", "value" : "SWN" }
+];
+
+// 확인 버튼을 누르는 순간의 리스트창 상태 (버튼 클릭으로 리스트창이 닫히기 전에 기록)
+scwin.gVar = { "snap" : null };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (visibleRowNum / allOption / chooseOption 미설정)
+    con_visibleRowNum.setSelectedIndex(0);
+    con_allOption.setValue("1");
+    con_chooseOption.setValue("1");
+
+    // 확인 버튼 클릭 시 리스트창이 닫히므로, 닫히기 전(mousedown capture)에 리스트창 상태를 기록
+    btn_getListState.render.addEventListener("mousedown", scwin.captureListState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 컴포넌트 있으면 삭제
+    if (typeof label1 !== 'undefined') {
+        label1.remove();
+    }
+
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+    scwin.gVar.snap = null;
+
+    $c.gcm.createLabel('label="[전제] 아이템 8개 : Seoul, Busan, Incheon, Daegu, Daejeon, Gwangju, Ulsan, Suwon\n[절차]\n1. 조건 선택 -> Target 재생성\n2. 화살표 버튼으로 리스트창 열기, 또는 입력창 클릭 후 D 입력(검색 결과 Daegu, Daejeon)\n3. 리스트창이 열린 상태에서 "리스트창 상태 확인" 버튼 클릭\n[확인] 리스트창 아이템 수 / 리스트창 높이(아이템 몇 개 높이인지) / 세로 스크롤"', '', 'label1');
+
+    // 미설정 옵션은 속성 자체를 넣지 않는다 (createCList 가 빈값 키 제외, gdl_boolean 은 getText 로 읽는다)
+    let properties = {
+        visibleRowNum : con_visibleRowNum.getValue(),
+        allOption : con_allOption.getText(),
+        chooseOption : con_chooseOption.getText()
+    };
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    scwin.arrCity.forEach(function (item) {
+        strTarget += '<w2:item><w2:label>' + item.label + '</w2:label><w2:value>' + item.value + '</w2:value></w2:item>';
+    });
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 확인 버튼을 누르는 순간의 리스트창 아이템 수 / 높이 / 세로 스크롤 기록
+//  - 높이 : 리스트창 내용 높이를 아이템 1개 높이로 나눈 값 (아이템 몇 개 높이인지)
+scwin.captureListState = function (e) {
+    scwin.gVar.snap = null;
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+    let listElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    if (!listElem) {
+        return;
+    }
+    let objStyle = getComputedStyle(listElem);
+    if (objStyle.display === "none" || objStyle.visibility === "hidden") {
+        return;
+    }
+    let arrCell = listElem.querySelectorAll("td");
+    let rowHeight = arrCell.length > 0 ? arrCell[0].offsetHeight : 0;
+    scwin.gVar.snap = {
+        "itemCount" : arrCell.length,
+        "heightRows" : rowHeight > 0 ? Math.round(parseFloat(objStyle.height) / rowHeight) : 0,
+        "scroll" : listElem.scrollHeight > listElem.clientHeight
+    };
+};
+
+
+
+// 리스트창 아이템 수 / 높이 / 세로 스크롤 출력 (validation 1 ~ 6)
+scwin.btn_getListState_onclick = function (e) {
+    let bottom = wf_body_bottom.getObj("scwin");
+    let snap = scwin.gVar.snap;
+    if (!snap) {
+        bottom.setReturnValue("리스트창 열림 : false");
+        return;
+    }
+    bottom.setReturnValue("visibleRowNum : " + (con_visibleRowNum.getValue() || "미설정") + " / allOption : " + (con_allOption.getText() || "미설정") + " / chooseOption : " + (con_chooseOption.getText() || "미설정")
+        + " -> 리스트창 아이템 : " + snap.itemCount + "개 / 리스트창 높이 : 아이템 " + snap.heightRows + "개 높이 / 세로 스크롤 : " + snap.scroll);
+    scwin.gVar.snap = null;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="visibleRowNum" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_visibleRowNum" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[0]]></xf:label>
+												<xf:value><![CDATA[0]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2]]></xf:label>
+												<xf:value><![CDATA[2]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[5]]></xf:label>
+												<xf:value><![CDATA[5]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[8]]></xf:label>
+												<xf:value><![CDATA[8]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="allOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_allOption" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="chooseOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_chooseOption" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th"></xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td"></xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getListState_onclick" id="btn_getListState" label="리스트창 상태 확인"
+							style="">
+						</w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

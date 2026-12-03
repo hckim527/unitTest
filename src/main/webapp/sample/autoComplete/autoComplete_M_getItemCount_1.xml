@@ -1,0 +1,336 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] getItemCount" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261202" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[autoComplete > M > getItemCount]<br/>AutoComplete 컴포넌트에 정의된 전체 아이템의 갯수를 반환합니다.",
+    "validation" : [
+        "전체 아이템의 갯수를 반환합니다.",
+        "visibleColumn 속성으로 숨겨진 아이템도 갯수에 포함됩니다.",
+        "allOption, chooseOption 속성으로 추가된 아이템도 갯수에 포함됩니다.",
+        "아이템이 BindItemSet, GridViewItemSet 으로 정의된 경우 DataList 의 Row 수가 아닌 컴포넌트에 정의된 아이템 갯수를 반환합니다.",
+        "입력창에 검색어를 입력한 상태에서도 검색 결과가 아닌 전체 아이템의 갯수를 반환합니다.",
+        "interactionMode='true' 인 경우 setNodeSet() 메소드는 갱신된 아이템의 갯수를 반환합니다.",
+    ]
+}
+
+// 아이템 (vis_col : visibleColumn 표시 정보, F 이면 리스트창에 표시되지 않음)
+scwin.arrCity = [
+    { "label" : "Seoul", "value" : "SEL", "vis_col" : "T" },
+    { "label" : "Busan", "value" : "PUS", "vis_col" : "F" },
+    { "label" : "Seongnam", "value" : "SNM", "vis_col" : "T" },
+    { "label" : "Daegu", "value" : "TAE", "vis_col" : "T" },
+    { "label" : "Sejong", "value" : "SJG", "vis_col" : "T" }
+];
+
+scwin.gVar = {
+    "itemset" : "",       // Target 생성 시의 아이템 정의 방식
+    "dltId" : "",         // 현재 아이템이 바인딩된 DataList ID (ItemSet 이면 빈값)
+    "capture" : null      // getItemCount 버튼 mousedown 시점(리스트창이 닫히기 전)의 상태
+};
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (BindItemSet, allOption/chooseOption/interactionMode 미설정)
+    con_itemset.setValue("bindItemset");
+    con_allOption.setValue("1");
+    con_chooseOption.setValue("1");
+    con_interactionMode.setValue("1");
+
+    // 버튼을 누르면 편집 모드가 해제되어 리스트창이 먼저 닫히므로 mousedown capture 단계에서 상태를 기록
+    btn_getItemCount.render.addEventListener("mousedown", scwin.captureState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target, 아이템 DataList 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+    if (typeof dlt_city !== 'undefined') {
+        $p.data.remove("dlt_city");
+    }
+    if (typeof dlt_search !== 'undefined') {
+        $p.data.remove("dlt_search");
+    }
+    scwin.gVar.capture = null;
+
+    // GridViewItemSet 은 setNodeSet() 대상이 아니므로(setGridItemset 사용) interactionMode 를 미설정으로 되돌림
+    if (con_itemset.getValue() === "gridViewItemset") {
+        con_interactionMode.setValue("1");
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- 아이템(visibleColumn 조건 vis_col 값) : Seoul(T) / Busan(F) / Seongnam(T) / Daegu(T) / Sejong(T)\n- visibleColumn 은 vis_col 로 고정 (BindItemSet, GridViewItemSet 에서 Busan 은 리스트창에 표시되지 않음)\n- interactionMode=true 이면 검색어를 포함하는 아이템만 담은 DataList 로 setNodeSet 실행 후 리스트창을 연다 (GridViewItemSet 은 setNodeSet 대상이 아니므로 미설정으로 생성)\n[절차]\n1. getItemCount 버튼 클릭\n2. 화살표 버튼으로 리스트창을 연 상태에서 getItemCount 버튼 클릭\n3. 입력창 클릭 -> Se 입력(리스트창 표시) -> getItemCount 버튼 클릭"', '', 'label1');
+
+    // 아이템 DataList 생성 (BindItemSet / GridViewItemSet 용) + interactionMode 검색 결과용 DataList
+    let arrDltId = ["dlt_city", "dlt_search"];
+    for (let i = 0; i < arrDltId.length; i++) {
+        let strDlt = '';
+        strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="' + arrDltId[i] + '">';
+        strDlt += '<w2:columnInfo>';
+        strDlt += '<w2:column id="label" name="label" dataType="text"></w2:column>';
+        strDlt += '<w2:column id="value" name="value" dataType="text"></w2:column>';
+        strDlt += '<w2:column id="vis_col" name="vis_col" dataType="text"></w2:column>';
+        strDlt += '</w2:columnInfo>';
+        strDlt += '</w2:dataList>';
+        $p.data.create(strDlt);
+    }
+    dlt_city.setJSON(scwin.arrCity);
+
+    scwin.gVar.itemset = con_itemset.getValue();
+    scwin.gVar.dltId = (scwin.gVar.itemset === "itemset") ? "" : "dlt_city";
+
+    // 미설정 옵션은 createCList 가 속성에서 제외
+    let properties = {
+        allOption : con_allOption.getText(),
+        chooseOption : con_chooseOption.getText(),
+        interactionMode : con_interactionMode.getText(),
+        visibleColumn : "vis_col",
+    }
+    if (con_interactionMode.getText() === "true") {
+        properties.submissionFunc = "scwin.searchItem";
+    }
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    if (scwin.gVar.itemset === "gridViewItemset") {
+        // GridViewItemSet
+        strTarget += '<w2:gridViewItemset nodeset="data:dlt_city" label="label" value="value">';
+        strTarget += '<w2:item ref="label" header="label"></w2:item>';
+        strTarget += '<w2:item ref="value" header="value"></w2:item>';
+        strTarget += '</w2:gridViewItemset>';
+    } else if (scwin.gVar.itemset === "bindItemset") {
+        // BindItemSet (DataList 바인딩)
+        strTarget += '<w2:itemset nodeset="data:dlt_city">';
+        strTarget += '<w2:label ref="label"></w2:label>';
+        strTarget += '<w2:value ref="value"></w2:value>';
+        strTarget += '</w2:itemset>';
+    } else {
+        // ItemSet (아이템 직접 정의)
+        for (let i = 0; i < scwin.arrCity.length; i++) {
+            strTarget += '<w2:item>';
+            strTarget += '<w2:label>' + scwin.arrCity[i].label + '</w2:label>';
+            strTarget += '<w2:value>' + scwin.arrCity[i].value + '</w2:value>';
+            strTarget += '</w2:item>';
+        }
+    }
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+}
+
+
+
+// interactionMode=true 일때 아이템 데이터 요청 함수 : 검색어를 포함하는 아이템만 DataList 에 담아 setNodeSet 실행 후 리스트창 표시
+scwin.searchItem = function (searchStr, keyCode) {
+    let arrRow = scwin.arrCity.filter(function (item) {
+        return item.label.indexOf(searchStr) > -1;
+    });
+    dlt_search.setJSON(arrRow);
+    target1.setNodeSet("data:dlt_search", "label", "value");
+    scwin.gVar.dltId = "dlt_search";
+    target1.openTable();
+};
+
+
+
+// 리스트창 요소가 화면에 표시된 상태인지 반환
+scwin.isVisible = function (elem) {
+    if (!elem) {
+        return false;
+    }
+    let objStyle = getComputedStyle(elem);
+    return objStyle.display !== "none" && objStyle.visibility !== "hidden";
+}
+
+
+
+// getItemCount 버튼 mousedown 시점(편집 모드·리스트창이 닫히기 전)의 반환값, 입력창 값, 리스트창 표시 아이템 기록
+scwin.captureState = function (e) {
+    scwin.gVar.capture = null;
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    let gridTableElem = document.querySelector("[id='" + target1.id + "_gridViewItemTable']");
+    let arrItem = [];
+    let rowList = [];
+    if (scwin.isVisible(gridTableElem)) {
+        rowList = gridTableElem.querySelectorAll("[id='" + target1.id + "_gridViewItemTable_gridView_body_tbody'] tr.grid_body_row");
+    } else if (scwin.isVisible(itemTableElem)) {
+        rowList = itemTableElem.querySelectorAll("[id='" + target1.id + "_itemTable_main'] tr");
+    } else {
+        return;
+    }
+    for (let i = 0; i < rowList.length; i++) {
+        if (rowList[i].offsetHeight > 0) {
+            let colElem = rowList[i].querySelector("td") || rowList[i];
+            arrItem.push(colElem.textContent.trim());
+        }
+    }
+
+    let inputElem = document.querySelector("[id='" + target1.id + "_input']");
+    scwin.gVar.capture = {
+        "count" : target1.getItemCount(),
+        "input" : (inputElem && scwin.isVisible(inputElem)) ? inputElem.value : "",
+        "arrItem" : arrItem
+    };
+};
+
+
+
+// getItemCount 반환값 출력 (validation 1 ~ 6)
+// - 바인딩된 DataList 의 Row 수를 함께 출력 (validation 4, 6)
+// - 버튼을 누르기 직전 리스트창이 열려 있었으면 그 시점의 입력창 값과 리스트창 표시 아이템을 함께 출력 (validation 2, 5, 6)
+scwin.btn_getItemCount_onclick = function (e) {
+    let objCapture = scwin.gVar.capture;
+    scwin.gVar.capture = null;
+
+    let nCount = objCapture ? objCapture.count : target1.getItemCount();
+    let strResult = "getItemCount : " + nCount + " (" + (typeof nCount) + ")";
+    if (scwin.gVar.dltId !== "") {
+        strResult += " / DataList Row 수 : " + ((scwin.gVar.dltId === "dlt_search") ? dlt_search : dlt_city).getRowCount();
+    }
+    if (objCapture) {
+        if (objCapture.input !== "") {
+            strResult += " / 입력값 : " + objCapture.input;
+        }
+        strResult += " / 리스트창 아이템 " + objCapture.arrItem.length + "개 : " + objCapture.arrItem.join(", ");
+    }
+    wf_body_bottom.getObj("scwin").setReturnValue(strResult);
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="아이템 정의" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_itemset" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[ItemSet]]></xf:label>
+												<xf:value><![CDATA[itemset]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[BindItemSet]]></xf:label>
+												<xf:value><![CDATA[bindItemset]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[GridViewItemSet]]></xf:label>
+												<xf:value><![CDATA[gridViewItemset]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="interactionMode" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_interactionMode" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="" nodeSet="data:gdl_boolean" label="label" value="value">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="allOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_allOption" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="" nodeSet="data:gdl_boolean" label="label" value="value">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="chooseOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_chooseOption" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="" nodeSet="data:gdl_boolean" label="label" value="value">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getItemCount_onclick" id="btn_getItemCount" label="getItemCount"
+							style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

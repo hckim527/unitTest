@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] visibleRowNum" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261202" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+//  - _1 : 아이템 직접 정의 시 visibleRowNum 값 / 미설정 / allOption, chooseOption / 검색 결과에 따른 리스트창 높이와 세로 스크롤
+//  - _2 : 아이템이 GridViewItemSet 으로 정의된 경우 'Style Property' 탭 VisibleRowNum 우선 적용
+//  - 분리 사유 : GridViewItemSet 우선순위는 아이템 정의 방식과 GridViewItemSet 쪽 VisibleRowNum 조건이 추가로 필요해 검증 축이 다름
+scwin.tData = {
+    "description" : "[autoComplete > P > visibleRowNum]<br/>AutoComplete 컴포넌트의 아이템 리스트창에 한번에 표시될 아이템의 갯수를 설정합니다.",
+    "validation" : [
+        "아이템이 GridViewItemSet 으로 정의된 경우 설정 팝업창의 'Style Property' 탭에 설정한 'VisibleRowNum' 값이 우선 적용됩니다."
+    ]
+}
+
+// 확인 버튼을 누르는 순간의 리스트창 상태 (버튼 클릭으로 리스트창이 닫히기 전에 기록)
+scwin.gVar = { "snap" : null };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 아이템 DataList 생성 (GridViewItemSet 용, 8건)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="dlt_city">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="label" name="label" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="value" name="value" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_city.setJSON([
+        { "label" : "Seoul", "value" : "SEL" },
+        { "label" : "Busan", "value" : "PUS" },
+        { "label" : "Incheon", "value" : "ICN" },
+        { "label" : "Daegu", "value" : "TAE" },
+        { "label" : "Daejeon", "value" : "DJN" },
+        { "label" : "Gwangju", "value" : "KWJ" },
+        { "label" : "Ulsan", "value" : "USN" },
+        { "label" : "Suwon", "value" : "SWN" }
+    ]);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (visibleRowNum / VisibleRowNum 미설정)
+    con_visibleRowNum.setSelectedIndex(0);
+    con_gridVisibleRowNum.setSelectedIndex(0);
+
+    // 확인 버튼 클릭 시 리스트창이 닫히므로, 닫히기 전(mousedown capture)에 리스트창 상태를 기록
+    btn_getListState.render.addEventListener("mousedown", scwin.captureListState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 컴포넌트 있으면 삭제
+    if (typeof label1 !== 'undefined') {
+        label1.remove();
+    }
+
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+    scwin.gVar.snap = null;
+
+    $c.gcm.createLabel('label="[전제] 아이템 8개를 GridViewItemSet(City, Code Column)으로 정의\n[절차] 조건 선택 -> Target 재생성 -> 화살표 버튼으로 리스트창 열기 -> 리스트창이 열린 상태에서 "리스트창 상태 확인" 버튼 클릭\n[확인] 리스트창 높이(아이템 몇 개 높이인지)"', '', 'label1');
+
+    // 미설정 옵션은 createCList 가 속성에서 제외
+    let properties = {
+        visibleRowNum : con_visibleRowNum.getValue()
+    };
+    let cList = $c.gcm.createCList(properties);
+
+    // Style Property 탭의 VisibleRowNum = gridViewItemset 의 visibleRowNum 속성
+    let strGridVisibleRowNum = con_gridVisibleRowNum.getValue();
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:300px; height:30px;">';
+    strTarget += '<w2:choices>';
+    strTarget += '<w2:gridViewItemset nodeset="data:dlt_city" label="label" value="value"' + (strGridVisibleRowNum !== "" ? ' visibleRowNum="' + strGridVisibleRowNum + '"' : '') + '>';
+    strTarget += '<w2:item ref="label" header="City" style="width:120px;"></w2:item>';
+    strTarget += '<w2:item ref="value" header="Code" style="width:80px;"></w2:item>';
+    strTarget += '</w2:gridViewItemset>';
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 확인 버튼을 누르는 순간의 리스트창 높이 기록
+//  - 높이 : 헤더를 제외한 데이터 영역 높이를 아이템 1개(Row) 높이로 나눈 값 (아이템 몇 개 높이인지)
+scwin.captureListState = function (e) {
+    scwin.gVar.snap = null;
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+    let listElem = document.querySelector("[id='" + target1.id + "_gridViewItemTable']");
+    if (!listElem) {
+        return;
+    }
+    let objStyle = getComputedStyle(listElem);
+    if (objStyle.display === "none" || objStyle.visibility === "hidden") {
+        return;
+    }
+    // 첫번째 아이템(Row) Cell : 리스트창 위쪽 끝부터 이 Cell 위쪽 끝까지가 헤더 영역
+    let firstCell = listElem.querySelector("td[id$='_cell_0_0']");
+    if (!firstCell || firstCell.offsetHeight === 0) {
+        return;
+    }
+    let rectList = listElem.getBoundingClientRect();
+    let rectCell = firstCell.getBoundingClientRect();
+    scwin.gVar.snap = {
+        "heightRows" : Math.round((rectList.bottom - rectCell.top) / rectCell.height)
+    };
+};
+
+
+
+// 리스트창 높이 출력 (validation 1)
+scwin.btn_getListState_onclick = function (e) {
+    let bottom = wf_body_bottom.getObj("scwin");
+    let snap = scwin.gVar.snap;
+    if (!snap) {
+        bottom.setReturnValue("리스트창 열림 : false");
+        return;
+    }
+    bottom.setReturnValue("visibleRowNum : " + (con_visibleRowNum.getValue() || "미설정") + " / VisibleRowNum(Style Property) : " + (con_gridVisibleRowNum.getValue() || "미설정")
+        + " -> 리스트창 높이 : 아이템 " + snap.heightRows + "개 높이");
+    scwin.gVar.snap = null;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="visibleRowNum" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_visibleRowNum" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2]]></xf:label>
+												<xf:value><![CDATA[2]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[7]]></xf:label>
+												<xf:value><![CDATA[7]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="VisibleRowNum (Style Property)" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_gridVisibleRowNum" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[3]]></xf:label>
+												<xf:value><![CDATA[3]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getListState_onclick" id="btn_getListState" label="리스트창 상태 확인"
+							style="">
+						</w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

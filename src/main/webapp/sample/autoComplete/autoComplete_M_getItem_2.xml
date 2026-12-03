@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] getItem" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261202" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// 담당 범위(2개 분할 중 _2) : visibleColumn 으로 숨겨진 아이템, sortOption 정렬 순서 기준 인덱스
+//  - _1 : index 파라미터 / allOption, chooseOption 포함 인덱스 / 반환값(label, orgLabel, value) / 검색어 입력 상태의 인덱스
+//  - visibleColumn 은 BindItemSet 에서 동작하므로 아이템을 DataList 바인딩으로 정의
+//  - 조합 수 : visibleColumn 2 x sortOption 3 -> 전체 조합 6
+scwin.tData = {
+    "description" : "[autoComplete > M > getItem]<br/>아이템의 인덱스값을 사용하여 특정 아이템의 정보를 반환합니다.",
+    "validation" : [
+        "visibleColumn 속성으로 숨겨진 아이템도 인덱스에 포함됩니다.",
+        "sortOption 속성으로 아이템을 정렬한 경우 정렬된 순서를 기준으로 인덱스가 설정됩니다.",
+    ]
+}
+
+// 리스트창 확인 버튼을 누르는 시점의 리스트창 아이템
+scwin.gVar = { "arrListItem" : null };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 아이템 DataList 생성 (vis_col : 아이템 표시 정보 Column, F 는 visibleColumnFalseValue 기본 기준값이라 숨김)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="dlt_fruit">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="label" name="label" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="value" name="value" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="vis_col" name="vis_col" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_fruit.setJSON([
+        { "label" : "Cherry", "value" : "F3", "vis_col" : "T" },
+        { "label" : "Banana", "value" : "F1", "vis_col" : "F" },
+        { "label" : "Apple", "value" : "F4", "vis_col" : "T" },
+        { "label" : "Durian", "value" : "F2", "vis_col" : "T" }
+    ]);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (visibleColumn=vis_col, sortOption=label)
+    con_visibleColumn.setValue("vis_col");
+    con_sortOption.setValue("label");
+
+    // 리스트창 확인 버튼 클릭 시 목록이 먼저 닫히므로 mousedown capture 단계에서 리스트창 아이템을 기록
+    btn_getListItem.render.addEventListener("mousedown", scwin.captureListState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+    scwin.gVar.arrListItem = null;
+
+    $c.gcm.createLabel('label="[전제]\n- 아이템 정의 순서(Label / Value / visibleColumn 조건 vis_col 값) : Cherry / F3 / T, Banana / F1 / F, Apple / F4 / T, Durian / F2 / T\n- vis_col 값이 F 인 아이템은 visibleColumn 설정 시 리스트창에 표시되지 않음\n[절차]\n1. 조건 선택 -> Target 재생성 -> getItem 버튼\n2. 화살표 버튼으로 리스트창 열기 -> 리스트창 확인 버튼 -> getItem 결과와 비교"', '', 'label1');
+
+    let properties = {
+        visibleColumn : con_visibleColumn.getValue(),
+        sortOption : con_sortOption.getValue(),
+    }
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    strTarget += '<w2:itemset nodeset="data:dlt_fruit">';
+    strTarget += '<w2:label ref="label"></w2:label>';
+    strTarget += '<w2:value ref="value"></w2:value>';
+    strTarget += '</w2:itemset>';
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 버튼 mousedown 시점(목록이 닫히기 전)의 리스트창 표시 아이템 기록
+scwin.captureListState = function (e) {
+    scwin.gVar.arrListItem = null;
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    if (!itemTableElem) {
+        return;
+    }
+    let objStyle = getComputedStyle(itemTableElem);
+    if (objStyle.display === "none" || objStyle.visibility === "hidden") {
+        return;
+    }
+
+    scwin.gVar.arrListItem = [];
+    let rowList = itemTableElem.querySelectorAll("[id='" + target1.id + "_itemTable_main'] tr");
+    for (let i = 0; i < rowList.length; i++) {
+        if (rowList[i].offsetHeight > 0) {
+            scwin.gVar.arrListItem.push(rowList[i].textContent.trim());
+        }
+    }
+};
+
+
+
+// 인덱스 0 부터 getItem 을 반환값이 undefined 일 때까지 호출하여 인덱스별 아이템 출력 (validation 1, 2)
+scwin.btn_getItem_onclick = function (e) {
+    let arrItem = [];
+    let index = 0;
+    let objItem = target1.getItem(index);
+    while (objItem !== undefined) {
+        arrItem.push("getItem(" + index + ") " + objItem.label + "(" + objItem.value + ")");
+        index++;
+        objItem = target1.getItem(index);
+    }
+    wf_body_bottom.getObj("scwin").setReturnValue("visibleColumn : " + con_visibleColumn.getText() + " / sortOption : " + con_sortOption.getText() + " -> " + arrItem.join(" / "));
+};
+
+
+
+// 리스트창에 표시된 아이템 출력 (validation 1, 2 의 비교 대상)
+scwin.btn_getListItem_onclick = function (e) {
+    if (scwin.gVar.arrListItem) {
+        wf_body_bottom.getObj("scwin").setReturnValue("리스트창 아이템 : " + scwin.gVar.arrListItem.join(" / "));
+    }
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="visibleColumn" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_visibleColumn" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[vis_col]]></xf:label>
+												<xf:value><![CDATA[vis_col]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="sortOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_sortOption" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[label]]></xf:label>
+												<xf:value><![CDATA[label]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[value]]></xf:label>
+												<xf:value><![CDATA[value]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getItem_onclick" id="btn_getItem" label="getItem" style=""></w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getListItem_onclick" id="btn_getListItem" label="리스트창 확인"
+							style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>
