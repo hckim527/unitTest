@@ -1,0 +1,270 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] getSelectedRow" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261203" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+//  - 조합 수 : 아이템 정의 방식 3 x displayMode 4 x allOption 3 x chooseOption 3 -> pairwise 12 (con 옵션 4개, 분리 기준 미해당)
+scwin.tData = {
+    "description" : "[autoComplete > M > getSelectedRow]<br/>AutoComplete 컴포넌트에 선택된 아이템의 정보를 객체로 반환합니다.",
+    "validation" : [
+        "아이템이 GridViewItemSet 으로 정의된 경우 선택된 아이템에 해당하는 DataList 의 Row 데이터를 반환합니다.",
+        "선택된 아이템의 정보를 갖는 객체를 반환합니다.",
+        "아이템이 정의된 방식에 따라 객체를 구성하는 Key 가 달라집니다.",
+        "result.label 은 displayMode 속성이 적용되지 않은 아이템의 원래 Label 값을 갖습니다.",
+        "result.value 는 선택된 아이템의 Value 값을 갖습니다.",
+        "result.label, result.value 는 아이템이 ItemSet 또는 BindItemSet 으로 정의된 경우에만 설정됩니다.",
+        "result.label, result.value 는 선택된 아이템이 없으면 ''(Empty String)을 갖습니다.",
+        "result.columnInfo 는 아이템이 바인딩된 DataList 의 모든 Column ID 를 1차원 배열로 갖습니다.",
+        "result.data 는 선택된 아이템에 해당하는 DataList 의 Row 데이터를 columnInfo 와 같은 순서의 1차원 배열로 갖습니다.",
+        "result.columnInfo, result.data 는 아이템이 GridViewItemSet 으로 정의된 경우에만 설정됩니다.",
+        "아이템이 GridViewItemSet 으로 정의된 경우 DataList 의 getRowArray() 메소드와 같은 형식의 객체를 반환합니다.",
+        "아이템이 GridViewItemSet 으로 정의된 경우 선택된 아이템이 없거나 allOption, chooseOption 속성으로 추가된 아이템이 선택되면 빈 객체({})를 반환합니다.",
+        "아이템이 ItemSet 또는 BindItemSet 으로 정의된 경우 allOption, chooseOption 속성으로 추가된 아이템이 선택되면 해당 아이템의 Label 과 Value 를 반환합니다."
+    ]
+}
+
+// 아이템 (DataList 는 region Column 까지 3개 Column, 아이템 Label / Value 는 country / code)
+scwin.arrNation = [
+    { "country" : "대한민국", "code" : "0082", "region" : "Asia" },
+    { "country" : "미국", "code" : "0001", "region" : "America" },
+    { "country" : "프랑스", "code" : "0033", "region" : "Europe" },
+    { "country" : "일본", "code" : "0081", "region" : "Asia" }
+];
+
+// Target 생성 시의 아이템 정의 방식
+scwin.gVar = { "itemset" : "" };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 아이템 DataList 생성 (BindItemSet / GridViewItemSet 용)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="dlt_nation">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="country" name="country" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="code" name="code" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="region" name="region" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_nation.setJSON(scwin.arrNation);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (ItemSet, displayMode=label delim value, allOption/chooseOption 미설정)
+    //  gdl_boolean 바인딩 항목의 코드값 : 미설정="1" / true="2" / false="3"
+    con_itemset.setValue("itemset");
+    con_displayMode.setValue("label delim value");
+    con_allOption.setValue("1");
+    con_chooseOption.setValue("1");
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- 아이템(Label / Value) : 대한민국 / 0082, 미국 / 0001, 프랑스 / 0033, 일본 / 0081\n- 아이템 DataList 의 Column : country(Label), code(Value), region(리스트창 미표시)\n- 처음 렌더링될 때 선택된 아이템이 없도록 생성 (emptyItem=true, emptyIndex=-1)\n- displayMode 구분자 : 콜론 2개(::)\n[절차]\n1. 조건 선택 -> Target 재생성 -> getSelectedRow 버튼 (선택된 아이템 없음)\n2. 화살표 버튼으로 리스트창을 열어 아이템 선택 -> getSelectedRow 버튼\n3. 아이템 선택 후 대상 클릭 -> 아이템에 없는 값 입력 -> getSelectedRow 버튼 (편집 완료 시 선택 해제)"', '', 'label1');
+
+    scwin.gVar.itemset = con_itemset.getValue();
+
+    // 미설정 옵션은 createCList 가 속성에서 제외 (gdl_boolean 은 getText 로 읽는다)
+    let properties = {
+        displayMode : con_displayMode.getValue(),
+        allOption : con_allOption.getText(),
+        chooseOption : con_chooseOption.getText(),
+        delimiter : "::",
+        emptyItem : "true",
+        emptyIndex : "-1"
+    }
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    if (scwin.gVar.itemset === "gridViewItemset") {
+        // GridViewItemSet (리스트창에는 country, code Column 만 표시)
+        strTarget += '<w2:gridViewItemset nodeset="data:dlt_nation" label="country" value="code">';
+        strTarget += '<w2:item ref="country" header="country"></w2:item>';
+        strTarget += '<w2:item ref="code" header="code"></w2:item>';
+        strTarget += '</w2:gridViewItemset>';
+    } else if (scwin.gVar.itemset === "bindItemset") {
+        // BindItemSet (DataList 바인딩)
+        strTarget += '<w2:itemset nodeset="data:dlt_nation">';
+        strTarget += '<w2:label ref="country"></w2:label>';
+        strTarget += '<w2:value ref="code"></w2:value>';
+        strTarget += '</w2:itemset>';
+    } else {
+        // ItemSet (아이템 직접 정의)
+        for (let i = 0; i < scwin.arrNation.length; i++) {
+            strTarget += '<w2:item>';
+            strTarget += '<w2:label>' + scwin.arrNation[i].country + '</w2:label>';
+            strTarget += '<w2:value>' + scwin.arrNation[i].code + '</w2:value>';
+            strTarget += '</w2:item>';
+        }
+    }
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 화면 표시값과 getSelectedRow 반환값 출력 (validation 1 ~ 13)
+//  - GridViewItemSet 이면 선택된 아이템의 Row 를 DataList getRowArray() 로 조회한 값을 함께 출력 (validation 11)
+scwin.btn_getSelectedRow_onclick = function (e) {
+    let strLabel = document.querySelector("[id='" + target1.id + "_label']").textContent;
+    let objRow = target1.getSelectedRow();
+    wf_body_bottom.getObj("scwin").setReturnValue("표시값 : " + strLabel + " -> getSelectedRow() : " + JSON.stringify(objRow));
+
+    if (scwin.gVar.itemset === "gridViewItemset") {
+        let strValue = target1.getValue();
+        for (let i = 0; i < dlt_nation.getRowCount(); i++) {
+            if (dlt_nation.getCellData(i, "code") === strValue) {
+                wf_body_bottom.getObj("scwin").setReturnValue("DataList getRowArray(" + i + ") : " + JSON.stringify(dlt_nation.getRowArray(i)));
+                break;
+            }
+        }
+    }
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="아이템 정의 방식" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_itemset" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[ItemSet]]></xf:label>
+												<xf:value><![CDATA[itemset]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[BindItemSet]]></xf:label>
+												<xf:value><![CDATA[bindItemset]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[GridViewItemSet]]></xf:label>
+												<xf:value><![CDATA[gridViewItemset]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="displayMode" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_displayMode" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[value]]></xf:label>
+												<xf:value><![CDATA[value]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[label delim value]]></xf:label>
+												<xf:value><![CDATA[label delim value]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[value delim label]]></xf:label>
+												<xf:value><![CDATA[value delim label]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="allOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_allOption" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="chooseOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_chooseOption" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getSelectedRow_onclick" id="btn_getSelectedRow" label="getSelectedRow" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>
