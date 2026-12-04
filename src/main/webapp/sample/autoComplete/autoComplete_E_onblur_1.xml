@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] onblur" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261204" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[autoComplete > E > onblur]<br/>AutoComplete 컴포넌트가 포커스를 잃을 때 발생합니다.",
+    "validation" : [
+        "컴포넌트 내부의 입력창이나 아이템 리스트창으로 포커스가 이동한 경우 onblur 이벤트는 발생하지 않습니다.",
+        "이벤트 객체 e (FocusEvent) 가 핸들러에 전달되어야 합니다.",
+        "Event Object 의 설명은 표준 속성만을 다루고 있으며 웹브라우저에 따라 일부 차이가 있을 수 있습니다.",
+        "내부 입력창이나 아이템 리스트창으로 포커스가 이동한 경우 onblur 이벤트가 발생하지 않는 동작은 하위 버전 호환을 위해 config.xml 의 WebSquare/autoComplete/blurEventControl/@value 값으로 설정하며, 기본 제공 config.xml 에는 'true' 로 설정되어 있습니다."
+    ]
+}
+
+// 컴포넌트에 설정된 아이템
+scwin.arrCity = [
+    { "label" : "Seoul", "value" : "SEL" },
+    { "label" : "Busan", "value" : "PUS" },
+    { "label" : "Daegu", "value" : "TAE" },
+    { "label" : "Jeju", "value" : "CJU" }
+];
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (accessibility / renderType 미설정)
+    con_accessibility.setValue("1");
+    con_renderType.setSelectedIndex(0);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성 : AutoComplete -> 다음 입력 입력창 (Tab 이동 대상)
+scwin.comp_init = async function () {
+    // 기존 컴포넌트 삭제
+    if (typeof label1 !== 'undefined') {
+        label1.remove();
+    }
+
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    if (typeof input2 !== 'undefined') {
+        input2.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- config.xml autoComplete/blurEventControl=true (엔진 기본 제공 config)\n- 아이템 : Seoul, Busan, Daegu, Jeju\n[절차]\n1. 조건 선택 -> Target 재생성\n2. 화살표 버튼 클릭 -> 리스트창에서 아이템 클릭 -> AutoComplete 입력창 클릭 후 Da 입력 -> 리스트창 아이템 클릭\n3. Tab 으로 다음 입력 입력창으로 이동 또는 빈 영역 클릭\n[확인]\n- 2, 3 의 각 조작에서 onblur 발생 여부와 포커스 이동 대상\n- blurEventControl 확인 버튼으로 config.xml 설정값"', '', 'label1');
+
+    // 미설정 옵션은 createCList 가 속성에서 제외 (gdl_boolean 은 getText 로 읽는다)
+    let properties = {
+        accessibility : con_accessibility.getText(),
+        renderType : con_renderType.getValue()
+    };
+    let cList = $c.gcm.createCList(properties);
+    let eList = $c.gcm.createEList(["onblur"], "target1");
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' ' + eList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    scwin.arrCity.forEach(function (item) {
+        strTarget += '<w2:item><w2:label>' + item.label + '</w2:label><w2:value>' + item.value + '</w2:value></w2:item>';
+    });
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+
+    // Tab 이동 대상 입력창
+    let strInput = '<xf:input ' + $c.gcm.getNameSpace() + ' initValue="다음 입력" style="width:200px; height:30px;"></xf:input>';
+    await $p.dynamicCreate("input2", "input", strInput, $c.gcm.getTestGroup());
+};
+
+
+
+// 포커스를 받게 될 요소를 화면 이름으로 표시 (없으면 null)
+scwin.getTargetName = function (elem) {
+    if (!elem) {
+        return "null";
+    }
+    if (target1.render.contains(elem)) {
+        return "AutoComplete 내부";
+    }
+    if (elem.id && elem.id.indexOf(target1.id + "_itemTable") === 0) {
+        return "아이템 리스트창";
+    }
+    if (input2.render.contains(elem)) {
+        return "다음 입력 입력창";
+    }
+    return "그 외 요소";
+};
+
+
+
+// 발생 여부와 e 객체, 포커스를 받게 될 요소 출력 (validation 1 ~ 3)
+scwin.target1_onblur = function (e) {
+    wf_body_bottom.getObj("scwin").setReturnValue("▶ onblur (e : " + e + " / 포커스 이동 대상 : " + scwin.getTargetName(e.relatedTarget) + ")");
+};
+
+
+
+// config.xml 설정값 출력 (validation 4)
+scwin.btn_getConfig_onclick = function (e) {
+    let strConfig = WebSquare.core.getConfiguration("/WebSquare/autoComplete/blurEventControl/@value");
+    wf_body_bottom.getObj("scwin").setReturnValue("config.xml blurEventControl : " + (strConfig === "" ? "미설정" : strConfig));
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="accessibility" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_accessibility" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="renderType" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_renderType" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[component]]></xf:label>
+												<xf:value><![CDATA[component]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[native]]></xf:label>
+												<xf:value><![CDATA[native]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getConfig_onclick" id="btn_getConfig" label="blurEventControl 확인" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

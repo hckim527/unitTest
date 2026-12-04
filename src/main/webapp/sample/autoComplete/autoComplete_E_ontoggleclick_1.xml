@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] ontoggleclick" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261204" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// https://inswave01.atlassian.net/browse/WAEA-1706
+// 테스트 설명, 유효성 값 설정
+//  - _1 : 발생 조건(화살표 버튼·화살표키·Enter), 입력창 영역 클릭 미발생, beforeOpen, 발생 시점, 검색 후 화살표 버튼
+//  - 비활성화(disabled) 미발생은 _2
+scwin.tData = {
+    "description" : "[autoComplete > E > ontoggleclick]<br/>컴포넌트의 화살표 버튼 클릭으로 아이템 리스트창이 열리거나 닫힐때 발생합니다.",
+    "validation" : [
+        "편집 모드가 아닌 상태에서 아이템 리스트창이 닫혀 있을 때 화살표키를 입력하거나, disableEdit='true' 일때 Enter 키를 입력한 경우에도 발생합니다.",
+        "입력값이 표시된 입력창 영역을 클릭하여 아이템 리스트창이 열리거나 닫히는 경우에는 이벤트가 발생하지 않습니다.",
+        "beforeOpen 파라미터로 이벤트 발생 전 아이템 리스트창의 열림 상태값이 true/false 로 전달됩니다.",
+        "beforeOpen 파라미터가 true 이면 아이템 리스트창이 열린 상태이며, 이벤트 발생 후 아이템 리스트창이 닫힙니다.",
+        "beforeOpen 파라미터가 false 이면 아이템 리스트창이 닫힌 상태이며, 이벤트 발생 후 아이템 리스트창이 열립니다.",
+        "ontoggleclick 이벤트는 아이템 리스트창이 열리거나 닫히기 전에 발생합니다.",
+        "검색어 입력으로 일부 아이템의 리스트창이 열린 상태에서 화살표 버튼을 클릭하면 아이템 리스트창이 전체 아이템으로 다시 열립니다. 이때도 ontoggleclick 이벤트가 발생하며 beforeOpen 파라미터는 false 값을 갖습니다."
+    ]
+}
+
+// 컴포넌트에 설정된 아이템
+scwin.arrCity = [
+    { "label" : "Seoul", "value" : "SEL" },
+    { "label" : "Busan", "value" : "PUS" },
+    { "label" : "Daegu", "value" : "TAE" },
+    { "label" : "Daejeon", "value" : "DCC" },
+    { "label" : "Jeju", "value" : "CJU" }
+];
+
+scwin.gVar = {
+    "strListState" : ""     // 리스트창 확인 버튼 mousedown 시점의 리스트창 상태
+};
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (모두 미설정)
+    con_disableEdit.setValue("1");
+    con_renderType.setSelectedIndex(0);
+    con_accessibility.setValue("1");
+
+    // 버튼 클릭 시 리스트창이 닫히므로 mousedown capture 단계에서 상태를 기록
+    btn_getListState.render.addEventListener("mousedown", scwin.captureListState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성 : "이전 입력" 입력창 -> AutoComplete (아이템 Seoul / Busan / Daegu / Daejeon / Jeju)
+scwin.comp_init = async function () {
+    // 기존 컴포넌트 삭제
+    if (typeof label1 !== 'undefined') {
+        label1.remove();
+    }
+    ["input1", "target1"].forEach(function (cID) {
+        if (typeof scwin[cID] !== "undefined" && scwin[cID]) {
+            scwin[cID].remove();
+        }
+    });
+
+    $c.gcm.createLabel('label="[절차]\n1. 조건 선택 -> Target 재생성 -> 결과창 clear\n2. 화살표 버튼 클릭(열기) -> 다시 클릭(닫기)\n3. 이전 입력 입력창 클릭 -> Tab 으로 AutoComplete 포커스 -> 아래 또는 위 화살표키 / Enter\n4. Seoul 이 표시된 입력창 영역 클릭 (2회) -> 리스트창 확인\n5. 입력창에 Dae 입력 -> 화살표 버튼 클릭 / Inch 입력 -> 아래 화살표키 -> 리스트창 확인\n[확인] 이벤트 시점 / 이벤트 후 리스트창 상태와 아이템 개수"', '', 'label1');
+
+    let grp_comp = $c.gcm.getTestGroup();
+    let strNameSpace = $c.gcm.getNameSpace();
+
+    let strInput1 = '<xf:input ' + strNameSpace + ' initValue="이전 입력" style="width:120px; height:30px;"></xf:input>';
+    scwin.input1 = await $p.dynamicCreate("input1", "input", strInput1, grp_comp);
+
+    // 미설정 옵션은 createCList 가 속성에서 제외 (gdl_boolean 은 getText 로 읽는다)
+    let properties = {
+        disableEdit : con_disableEdit.getText(),
+        renderType : con_renderType.getValue(),
+        accessibility : con_accessibility.getText()
+    };
+    let cList = $c.gcm.createCList(properties);
+    let eList = $c.gcm.createEList(["ontoggleclick"], "target1");
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + strNameSpace + ' ' + cList + ' ' + eList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    scwin.arrCity.forEach(function (item) {
+        strTarget += '<w2:item><w2:label>' + item.label + '</w2:label><w2:value>' + item.value + '</w2:value></w2:item>';
+    });
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+    scwin.target1 = await $p.dynamicCreate("target1", "autoComplete", strTarget, grp_comp);
+};
+
+
+
+// 리스트창 표시 상태 : 닫힘 / 열림 (표시된 아이템 개수)
+scwin.getListState = function () {
+    let tblElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    if (!tblElem || getComputedStyle(tblElem).display === "none") {
+        return "닫힘";
+    }
+    let regItem = new RegExp("^" + target1.id + "_itemTable_(option)?[0-9]+$");
+    let nCount = 0;
+    tblElem.querySelectorAll("[id^='" + target1.id + "_itemTable_']").forEach(function (elem) {
+        if (regItem.test(elem.id) && elem.offsetParent !== null) {
+            nCount++;
+        }
+    });
+    return "열림 (아이템 " + nCount + "개)";
+};
+
+
+
+// beforeOpen 값, 이벤트 시점 / 이벤트 후 리스트창 상태 (validation 1 ~ 7)
+scwin.target1_ontoggleclick = function (beforeOpen) {
+    wf_body_bottom.getObj("scwin").setReturnValue("▶ ontoggleclick beforeOpen : " + beforeOpen + " (" + typeof beforeOpen + ") / 이벤트 시점 리스트창 : " + scwin.getListState());
+    setTimeout(function () {
+        wf_body_bottom.getObj("scwin").setReturnValue("이벤트 후 리스트창 : " + scwin.getListState());
+    }, 0);
+};
+
+
+
+// 리스트창 확인 버튼 mousedown 시점(리스트창 닫히기 전)의 상태 기록
+scwin.captureListState = function (e) {
+    scwin.gVar.strListState = scwin.target1 ? scwin.getListState() : "";
+};
+
+
+
+// 이벤트 없이 열리거나 닫힌 리스트창 상태 출력 (validation 1, 2)
+scwin.btn_getListState_onclick = function (e) {
+    if (scwin.gVar.strListState === "") {
+        return;
+    }
+    wf_body_bottom.getObj("scwin").setReturnValue("리스트창 : " + scwin.gVar.strListState);
+    scwin.gVar.strListState = "";
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="disableEdit" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_disableEdit" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="renderType" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_renderType" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[component]]></xf:label>
+												<xf:value><![CDATA[component]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[native]]></xf:label>
+												<xf:value><![CDATA[native]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="accessibility" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_accessibility" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getListState_onclick" id="btn_getListState" label="리스트창 확인"
+							style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

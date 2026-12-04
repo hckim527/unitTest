@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] setValue" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261204" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+				<w2:dataMap baseNode="map" id="dm_city">
+					<w2:keyInfo>
+						<w2:key id="code" name="지역번호" dataType="text"></w2:key>
+					</w2:keyInfo>
+				</w2:dataMap>
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// 담당 범위(2개 분할 중 _1) : value 파라미터 / 같은 Value 아이템 여러 개 / 비활성화·숨겨진 아이템 / ref 반영 / onchange / BindItemSet 필터링과 validateAllItemsetData
+//  - _2 : value 와 일치하는 아이템이 없는 경우 valueNotInList, emptyItem 속성값에 따른 처리
+//  - 분리 사유 : 단일 샘플이면 con/par 옵션 5개(ref, validateAllItemsetData, valueNotInList, emptyItem, value)로 UT_01 분리 기준(5개 이상) 해당
+//  - 조합 수 : ref 2 x validateAllItemsetData 3 x value 5 (+ 필터 적용 여부) -> pairwise
+scwin.tData = {
+    "description" : "[autoComplete > M > setValue]<br/>아이템의 Value 값을 사용하여 아이템을 선택합니다.",
+    "validation" : [
+        "value(필수) 파라미터로 선택하려는 아이템의 Value 값을 설정합니다.",
+        "value 파라미터값과 동일한 Value 값을 가진 아이템이 여러 개인 경우 마지막 아이템이 선택됩니다.",
+        "비활성화(disabled)되거나 숨겨진 아이템도 선택 처리됩니다.",
+        "ref 속성으로 바인딩된 경우 선택된 아이템의 Value 값이 바인딩된 DataCollection 에 반영됩니다.",
+        "setValue() 메소드로 다른 아이템이 선택되면 onchange 이벤트가 발생합니다.",
+        "아이템이 BindItemSet 으로 정의된 상태에서 DataList 가 필터링되어 표시되지 않는 아이템은 validateAllItemsetData 속성으로 설정 가능 여부가 결정됩니다."
+    ]
+}
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (ref 바인딩, validateAllItemsetData 미설정, value=051)
+    //  gdl_boolean 바인딩 항목의 코드값 : 미설정="1" / true="2" / false="3"
+    con_ref.setSelectedIndex(1);
+    con_validateAllItemsetData.setValue("1");
+    par_value.setSelectedIndex(1);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+//  - 아이템 DataList 는 validateAllItemsetData 조건을 적용하기 위해 재생성할 때마다 다시 만든다 (필터도 함께 초기화)
+scwin.comp_init = async function () {
+    // 기존 컴포넌트 있으면 삭제
+    if (typeof label1 !== 'undefined') {
+        label1.remove();
+    }
+
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    if (typeof dlt_city !== 'undefined') {
+        $p.data.remove("dlt_city");
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- 아이템(Label / Value) : 서울 / 02, 부산 / 051 (숨김), 인천 / 032, 대구 / 053 (비활성화), 부천 / 032, 광주 / 062\n- 인천과 부천은 Value 가 032 로 같음\n- Target 재생성 시 바인딩 데이터를 비우고 생성 (첫 아이템 서울 선택)\n[절차]\n1. 조건 선택 -> Target 재생성\n2. value 선택 -> setValue 버튼 (결과 자동 출력)\n3. setColumnFilter 버튼 (서울, 인천만 표시) -> 062 선택 -> setValue 버튼\n[확인] onchange 출력 / 선택 인덱스 / getValue / getText / 표시값 / 바인딩 데이터"', '', 'label1');
+
+    // 재생성할 때마다 같은 상태에서 시작하도록 바인딩 데이터 초기화
+    dm_city.set("code", "");
+
+    // 아이템 DataList 생성 (vis_col : 표시 여부, en_col : 활성화 여부)
+    let dltProperties = {
+        validateAllItemsetData : con_validateAllItemsetData.getText()
+    }
+    let dltCList = $c.gcm.createCList(dltProperties);
+
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' ' + dltCList + ' baseNode="list" repeatNode="map" id="dlt_city">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="label" name="지역" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="value" name="지역번호" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="vis_col" name="표시여부" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="en_col" name="활성화여부" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_city.setJSON([
+        { "label" : "서울", "value" : "02", "vis_col" : "T", "en_col" : "T" },
+        { "label" : "부산", "value" : "051", "vis_col" : "F", "en_col" : "T" },
+        { "label" : "인천", "value" : "032", "vis_col" : "T", "en_col" : "T" },
+        { "label" : "대구", "value" : "053", "vis_col" : "T", "en_col" : "F" },
+        { "label" : "부천", "value" : "032", "vis_col" : "T", "en_col" : "T" },
+        { "label" : "광주", "value" : "062", "vis_col" : "T", "en_col" : "T" }
+    ]);
+
+    // 미설정 옵션은 createCList 가 속성에서 제외
+    let properties = {
+        ref : con_ref.getValue(),
+        visibleColumn : "vis_col",
+        enableColumn : "en_col"
+    }
+    let cList = $c.gcm.createCList(properties);
+    let eList = $c.gcm.createEList(["onchange"], "target1");
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' ' + eList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    strTarget += '<w2:itemset nodeset="data:dlt_city">';
+    strTarget += '<w2:label ref="label"></w2:label>';
+    strTarget += '<w2:value ref="value"></w2:value>';
+    strTarget += '</w2:itemset>';
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 선택 상태 출력 (validation 1 ~ 4, 6)
+//  - 표시값 : 편집 모드가 아닐 때 보이는 값 표시 영역의 글자
+scwin.printState = function (strPrefix) {
+    let labelElem = target1.render.querySelector("[id='" + target1.id + "_label']");
+    wf_body_bottom.getObj("scwin").setReturnValue(strPrefix + " -> 선택 인덱스 : " + target1.getSelectedIndex() + " / getValue : " + target1.getValue() + " / getText : " + target1.getText() + " / 표시값 : '" + (labelElem ? labelElem.textContent : "") + "' / 바인딩 데이터 : '" + dm_city.get("code") + "'");
+};
+
+
+
+// setValue 실행 후 상태 출력 (validation 1 ~ 6)
+scwin.btn_setValue_onclick = function (e) {
+    let strValue = par_value.getValue();
+    target1.setValue(strValue);
+    scwin.printState("setValue('" + strValue + "')");
+};
+
+
+
+// DataList 필터 적용 : 서울, 인천만 표시 (validation 6)
+scwin.btn_setColumnFilter_onclick = function (e) {
+    dlt_city.setColumnFilter({ type : "row", colIndex : "label", key : "서울", condition : "and" });
+    dlt_city.setColumnFilter({ type : "row", colIndex : "label", key : "인천", condition : "or" });
+    scwin.printState("필터 적용 (표시 아이템 수 : " + target1.getItemCount() + ")");
+};
+
+
+
+// onchange 발생 출력 (validation 5)
+scwin.target1_onchange = function (info) {
+    wf_body_bottom.getObj("scwin").setReturnValue("onchange - info.oldValue : " + info.oldValue + " / info.newValue : " + info.newValue);
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="ref" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_ref" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[data:dm_city.code]]></xf:label>
+												<xf:value><![CDATA[data:dm_city.code]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="validateAllItemsetData" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_validateAllItemsetData" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="value" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="par_value" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[02]]></xf:label>
+												<xf:value><![CDATA[02]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[051]]></xf:label>
+												<xf:value><![CDATA[051]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[032]]></xf:label>
+												<xf:value><![CDATA[032]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[053]]></xf:label>
+												<xf:value><![CDATA[053]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[062]]></xf:label>
+												<xf:value><![CDATA[062]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_setValue_onclick" id="btn_setValue" label="setValue" style=""></w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_setColumnFilter_onclick" id="btn_setColumnFilter" label="setColumnFilter" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

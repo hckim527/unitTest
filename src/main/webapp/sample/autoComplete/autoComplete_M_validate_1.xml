@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] validate" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261204" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+//  - 조합 수 : mandatory 3 x allowChar 2 x chooseOptionValue 2 x emptyValue 2 x 선택 아이템 6 -> pairwise 18 (con 4개, 분리 기준 미해당)
+//  - 유효성 체크 반환값을 자세한 정보로 받는 내용(validateObject 안내)은 다른 메소드 안내 문구라 제외
+scwin.tData = {
+    "description" : "[autoComplete > M > validate]<br/>컴포넌트에 선택된 값에 대한 유효성 체크를 실행한 후 결과값을 반환합니다.",
+    "validation" : [
+        "mandatory, allowChar 속성이 한 개 이상 설정되어야 실행되며, 모두 설정되지 않은 경우 true 를 반환합니다.",
+        "유효성 체크를 모두 통과한 경우 true 를 반환합니다.",
+        "유효성 체크를 하나라도 통과하지 못한 경우 false 를 반환합니다.",
+        "유효성 체크는 화면에 표시된 Label 이 아니라 컴포넌트의 Value 를 대상으로 실행됩니다.",
+        "컴포넌트의 Value 가 없거나 ''(Empty String)일때 mandatory 속성의 유효성 체크에 실패하며 다음과 같은 경우가 해당됩니다. Value 가 ''(Empty String)인 아이템이 선택된 경우",
+        "컴포넌트의 Value 가 없거나 ''(Empty String)일때 mandatory 속성의 유효성 체크에 실패하며 다음과 같은 경우가 해당됩니다. chooseOptionValue 속성을 설정하지 않았을때 chooseOption 속성으로 추가된 아이템이 선택된 경우",
+        "컴포넌트의 Value 가 없거나 ''(Empty String)일때 mandatory 속성의 유효성 체크에 실패하며 다음과 같은 경우가 해당됩니다. 선택된 아이템이 없는 경우 (단, emptyItem='true' 이고 emptyValue 속성을 설정한 경우는 제외)",
+        "allowChar 속성이 설정된 경우 Value 에 allowChar 속성에 설정되지 않은 문자가 포함되면 유효성 체크에 실패합니다.",
+        "컴포넌트의 Value 가 ''(Empty String)이면 allowChar 속성의 유효성 체크는 통과합니다.",
+        "validate() 메소드의 유효성 체크는 다음과 같이 실행됩니다. mandatory, allowChar 속성 순서로 유효성 체크가 실행됩니다.",
+        "validate() 메소드의 유효성 체크는 다음과 같이 실행됩니다. 유효성 체크를 통과하지 못한 속성에서 체크가 중단되고 false 를 반환합니다.",
+        "validate() 메소드의 유효성 체크는 다음과 같이 실행됩니다. 유효성 체크를 통과하지 못한 컴포넌트가 포커스됩니다."
+    ]
+}
+
+// 컴포넌트에 설정할 아이템 (Label / Value)
+//  - 서울 : Label 에 숫자가 없고 Value 는 숫자만 (allowChar 0-9 로 Label 이 아닌 Value 대상 확인)
+//  - 부산 : Value 에 숫자가 없음 / 인천 : Value 에 숫자와 다른 문자가 섞임 / 미정 : Value 가 빈 문자열
+scwin.arrCity = [
+    { "label" : "서울", "value" : "02" },
+    { "label" : "부산", "value" : "PUS" },
+    { "label" : "인천", "value" : "ICN-032" },
+    { "label" : "미정", "value" : "" }
+];
+
+scwin.gVar = {
+    "cMandatory" : "",
+    "cAllowChar" : ""
+};
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 기본값 설정 (gdl_boolean 은 코드값 "2"=true, 자체 값 selectbox 는 value)
+    con_mandatory.setValue("2");
+    con_allowChar.setValue("0-9");
+    con_chooseOptionValue.setSelectedIndex(0);
+    con_emptyValue.setSelectedIndex(0);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 컴포넌트 있으면 삭제
+    if (typeof label1 !== 'undefined') {
+        label1.remove();
+    }
+
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- chooseOption=true, emptyItem=true, emptyIndex=-1 고정 (Target 재생성 직후 선택된 아이템 없음)\n- 아이템(Label / Value) : -선택- / chooseOptionValue 값, 서울 / 02, 부산 / PUS, 인천 / ICN-032, 미정 / 빈 문자열\n[절차] 조건 선택 -> Target 재생성 -> (선택 없음은 재생성 직후 그대로) 목록에서 아이템 선택 -> validate 버튼\n[확인] 결과창의 Value / 반환값 / 포커스"', '', 'label1');
+
+    // 조건 설정
+    scwin.gVar["cMandatory"] = con_mandatory.getText();
+    scwin.gVar["cAllowChar"] = con_allowChar.getValue();
+
+    let properties = {
+        mandatory : scwin.gVar["cMandatory"],
+        allowChar : scwin.gVar["cAllowChar"],
+        chooseOptionValue : con_chooseOptionValue.getValue(),
+        emptyValue : con_emptyValue.getValue(),
+        chooseOption : "true",
+        emptyItem : "true",
+        emptyIndex : "-1"
+    };
+
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    scwin.arrCity.forEach(function (item) {
+        strTarget += '<w2:item><w2:label>' + item.label + '</w2:label><w2:value>' + item.value + '</w2:value></w2:item>';
+    });
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 미설정 표기 변환
+scwin.fn_disp = function (strValue) {
+    return (strValue === "") ? "미설정" : strValue;
+};
+
+
+
+// validate 실행 - validation 1 ~ 12 판정 출력
+//  - Label 은 화면에 표시된 아이템 Label(선택 없음이면 null), Value 는 유효성 체크 대상 getValue()
+scwin.btn_validate_onclick = function (e) {
+    let strLabel = target1.getText();
+    let strValue = target1.getValue();
+    let rtn = target1.validate();
+    let isFocus = target1.render.contains(document.activeElement);
+
+    wf_body_bottom.getObj("scwin").setReturnValue("mandatory " + scwin.fn_disp(scwin.gVar["cMandatory"])
+        + " / allowChar " + scwin.fn_disp(scwin.gVar["cAllowChar"])
+        + " / Label " + (strLabel === null ? "null" : "'" + strLabel + "'")
+        + " / Value '" + strValue + "'"
+        + " -> validate() 반환값 : " + rtn + " / 포커스 : " + isFocus);
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="mandatory" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_mandatory" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="allowChar" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_allowChar" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[0-9]]></xf:label>
+												<xf:value><![CDATA[0-9]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="chooseOptionValue" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_chooseOptionValue" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[000]]></xf:label>
+												<xf:value><![CDATA[000]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="emptyValue" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_emptyValue" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[999]]></xf:label>
+												<xf:value><![CDATA[999]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" id="btn_validate" label="validate" style=""
+							ev:onclick="scwin.btn_validate_onclick">
+						</w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

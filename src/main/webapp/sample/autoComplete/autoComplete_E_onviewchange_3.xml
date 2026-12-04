@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] onviewchange" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261204" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+				<w2:dataMap baseNode="map" id="dm_city">
+					<w2:keyInfo>
+						<w2:key id="code" name="도시코드" dataType="text"></w2:key>
+					</w2:keyInfo>
+				</w2:dataMap>
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+//  - _3 : ref 로 바인딩된 DataMap 데이터 변경 시 onviewchange 미발생, onchange 대조
+//  - 사용자 조작 발생 조건과 info 파라미터는 _1, 선택된 아이템이 없는 경우와 keepValue 는 _2
+scwin.tData = {
+    "description" : "[autoComplete > E > onviewchange]<br/>AutoComplete 컴포넌트에서 사용자의 조작에 의해 아이템 선택이 변경되면 발생합니다.",
+    "validation" : [
+        "ref 속성으로 DataCollection 을 바인딩한 경우 데이터가 변경되어 아이템 선택이 변경되어도 onviewchange 이벤트는 발생하지 않습니다.",
+        "사용자의 조작뿐만 아니라 스크립트 등 다른 원인에 의해 값이 변경된 경우도 처리하려면 onchange 이벤트를 사용하여야 합니다."
+    ]
+}
+
+// 컴포넌트에 설정된 아이템
+scwin.arrCity = [
+    { "label" : "Seoul", "value" : "SEL" },
+    { "label" : "Busan", "value" : "PUS" },
+    { "label" : "Daegu", "value" : "TAE" },
+    { "label" : "Jeju", "value" : "CJU" }
+];
+
+scwin.gVar = {
+    "isCreating" : false    // Target 생성 중 여부 (생성 시 초기 선택으로 발생하는 onchange 는 출력하지 않음)
+};
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (value=PUS)
+    par_value.setSelectedIndex(1);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성 : 아이템 Seoul / Busan / Daegu / Jeju, ref=data:dm_city.code (재생성 시 code 는 SEL 로 초기화)
+scwin.comp_init = async function () {
+    // 기존 컴포넌트 삭제
+    if (typeof label1 !== 'undefined') {
+        label1.remove();
+    }
+
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제] 아이템 : Seoul(SEL), Busan(PUS), Daegu(TAE), Jeju(CJU), DataMap code 에 바인딩 (Target 재생성 시 SEL)\n[절차]\n1. value 선택 -> DataMap 값 변경 버튼\n2. 비교 : 화살표 버튼 클릭 -> 리스트창에서 아이템 클릭\n[확인] onchange / onviewchange 출력 여부와 선택 아이템 변화"', '', 'label1');
+
+    // 재생성할 때마다 같은 상태에서 시작하도록 바인딩 데이터 초기화
+    dm_city.setJSON({ "code" : "SEL" });
+
+    let cList = $c.gcm.createCList({ ref : "data:dm_city.code" });
+    let eList = $c.gcm.createEList(["onchange", "onviewchange"], "target1");
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' ' + eList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    scwin.arrCity.forEach(function (item) {
+        strTarget += '<w2:item><w2:label>' + item.label + '</w2:label><w2:value>' + item.value + '</w2:value></w2:item>';
+    });
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    scwin.gVar.isCreating = true;
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+    scwin.gVar.isCreating = false;
+};
+
+
+
+// 데이터 변경 등 다른 원인에 의한 변경도 발생 (validation 2)
+scwin.target1_onchange = function (info) {
+    if (scwin.gVar.isCreating) {
+        return;
+    }
+    wf_body_bottom.getObj("scwin").setReturnValue("▶ onchange oldValue : " + info.oldValue + " / newValue : " + info.newValue);
+};
+
+
+
+// 사용자 조작에 의한 변경만 발생 (validation 1, 2)
+scwin.target1_onviewchange = function (info) {
+    wf_body_bottom.getObj("scwin").setReturnValue("▶ onviewchange oldValue : " + info.oldValue + " / newValue : " + info.newValue);
+};
+
+
+
+// 선택 아이템 표시 : Label(Value)
+scwin.getSelectedText = function () {
+    return target1.getText() + "(" + target1.getValue() + ")";
+};
+
+
+
+// 바인딩된 DataMap 의 값 변경 전후 선택 아이템 출력 (validation 1, 2)
+scwin.btn_setData_onclick = function (e) {
+    let strValue = par_value.getValue();
+    let strBefore = scwin.getSelectedText();
+    dm_city.set("code", strValue);
+    wf_body_bottom.getObj("scwin").setReturnValue("DataMap code = " + strValue + " -> 선택 아이템 : " + strBefore + " -> " + scwin.getSelectedText());
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="value" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="par_value" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[SEL]]></xf:label>
+												<xf:value><![CDATA[SEL]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[PUS]]></xf:label>
+												<xf:value><![CDATA[PUS]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[TAE]]></xf:label>
+												<xf:value><![CDATA[TAE]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[CJU]]></xf:label>
+												<xf:value><![CDATA[CJU]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_setData_onclick" id="btn_setData" label="DataMap 값 변경" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>
