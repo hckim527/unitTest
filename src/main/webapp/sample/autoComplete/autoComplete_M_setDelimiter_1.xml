@@ -1,0 +1,336 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] setDelimiter" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261203" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// https://inswave01.atlassian.net/browse/WAEA-1617
+// https://inswave01.atlassian.net/browse/WAEA-1697
+
+
+
+// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[autoComplete > M > setDelimiter]<br/>AutoComplete 컴포넌트의 delimiter 속성을 설정합니다.",
+    "validation" : [
+        "displayMode 속성이 'value delim label' 또는 'label delim value' 로 설정된 경우 delimiter 속성값이 적용됩니다.",
+        "delimiter(선택) 파라미터로 아이템의 Label 값과 Value 값을 구분하는 구분자를 텍스트로 설정합니다.",
+        "delimiter(선택) 파라미터를 설정하지 않거나 ''(Empty String) 설정 시 Tab('\\t')이 설정됩니다.",
+        "메소드를 실행하면 아이템 리스트창과 입력창의 표시값이 변경된 구분자로 다시 표시되며, 열려 있던 아이템 리스트창은 닫힙니다."
+    ]
+}
+
+// setDelimiter 실행 결과, 표시값 확인 버튼을 누르는 시점의 입력창 표시값과 리스트창 아이템
+scwin.gVar = { "strSetResult" : "", "strInput" : null, "arrItem" : null };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (displayMode=value delim label, allOption·chooseOption 미설정, delimiter='/')
+    con_displayMode.setValue("value delim label");
+    con_option.setValue("");
+    par_delimiter.setValue("/");
+
+    // 버튼 클릭 시 리스트창이 먼저 닫히므로 mousedown capture 단계에서 setDelimiter 실행, 리스트창 아이템 기록
+    btn_setDelimiter.render.addEventListener("mousedown", scwin.runSetDelimiter, true);
+    btn_getDisplayInfo.render.addEventListener("mousedown", scwin.captureListItem, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- 아이템(Label, Value) : 서울(SEL), 부산(BSN), 대구(DGU)\n- 생성 시 구분자(delimiter 속성)는 콜론(:) 고정\n[절차]\n1. 조건 선택 -> Target 재생성 -> 화살표 버튼으로 리스트창을 열어 부산 선택\n2. delimiter 선택 -> setDelimiter 버튼 (리스트창이 열린 경우 확인 : 화살표 버튼으로 리스트창을 연 상태에서 클릭)\n3. 화살표 버튼으로 리스트창을 연 상태에서 표시값 확인 버튼 (입력창 표시값, 리스트창 아이템)\n[확인] 결과창의 Tab 구분자는 [TAB] 으로 표기"', '', 'label1');
+
+    scwin.gVar.strSetResult = "";
+    scwin.gVar.strInput = null;
+    scwin.gVar.arrItem = null;
+
+    // 미설정 옵션은 createCList 가 속성에서 제외
+    // WAEA-1617 : 구분자 형식 displayMode + allOption·chooseOption 이면 setDelimiter 호출마다 -선택-·-전체- 가 구분자가 붙은 라벨로 중복 추가됨 (가이드 기준 : 1개씩 유지)
+    let strOption = con_option.getValue();
+    let properties = {
+        displayMode : con_displayMode.getValue(),
+        delimiter : ":",
+        allOption : strOption,
+        chooseOption : strOption
+    }
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    strTarget += '<w2:item><w2:label>서울</w2:label><w2:value>SEL</w2:value></w2:item>';
+    strTarget += '<w2:item><w2:label>부산</w2:label><w2:value>BSN</w2:value></w2:item>';
+    strTarget += '<w2:item><w2:label>대구</w2:label><w2:value>DGU</w2:value></w2:item>';
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// Tab 구분자를 판별할 수 있도록 [TAB] 으로 치환하고 따옴표로 감싸 공백 구분자 확인
+scwin.escapeText = function (str) {
+    return "'" + String(str).split("\t").join("[TAB]") + "'";
+};
+
+
+
+// 화면에 표시된 리스트창 아이템 반환 (리스트창이 표시되지 않았으면 null)
+scwin.getListItem = function () {
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    if (!itemTableElem) {
+        return null;
+    }
+    let objStyle = getComputedStyle(itemTableElem);
+    if (objStyle.display === "none" || objStyle.visibility === "hidden") {
+        return null;
+    }
+
+    // 숨겨진 Row 는 제외하고 화면에 보이는 아이템만 수집
+    let arrItem = [];
+    let rowList = itemTableElem.querySelectorAll("[id='" + target1.id + "_itemTable_main'] tr");
+    for (let i = 0; i < rowList.length; i++) {
+        if (rowList[i].offsetHeight > 0) {
+            arrItem.push(scwin.escapeText(rowList[i].textContent));
+        }
+    }
+    return arrItem;
+};
+
+
+
+// 화면에 보이는 입력창 표시값 (편집 상태면 입력 요소, 아니면 표시 라벨)
+scwin.getInputText = function () {
+    let inputElem = target1.render.querySelector("[id='" + target1.id + "_input']");
+    let labelElem = target1.render.querySelector("[id='" + target1.id + "_label']");
+    if (inputElem && inputElem.offsetWidth > 0) {
+        return inputElem.value;
+    }
+    return labelElem ? labelElem.textContent : "";
+};
+
+
+
+// 버튼 mousedown 시점(리스트창이 닫히기 전)에 setDelimiter 실행 후 리스트창 열림 상태 기록
+scwin.runSetDelimiter = function (e) {
+    scwin.gVar.strSetResult = "";
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+
+    let isOpenBefore = scwin.getListItem() !== null;
+
+    // delimiter 미설정이면 파라미터 생략, Empty String 항목은 "" 전달
+    let strDelimiter = par_delimiter.getValue();
+    let strCall = "";
+    if (strDelimiter === "") {
+        strCall = "setDelimiter()";
+        target1.setDelimiter();
+    } else if (strDelimiter === "empty") {
+        strCall = "setDelimiter('')";
+        target1.setDelimiter("");
+    } else {
+        strCall = "setDelimiter('" + strDelimiter + "')";
+        target1.setDelimiter(strDelimiter);
+    }
+
+    let strResult = strCall;
+    if (isOpenBefore) {
+        strResult += " -> 리스트창 : 열림 -> " + (scwin.getListItem() === null ? "닫힘" : "열림");
+    }
+    scwin.gVar.strSetResult = strResult;
+};
+
+
+
+// 표시값 확인 버튼 mousedown 시점(리스트창이 닫히기 전)의 입력창 표시값, 리스트창 아이템 기록
+scwin.captureListItem = function (e) {
+    scwin.gVar.strInput = null;
+    scwin.gVar.arrItem = null;
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+    scwin.gVar.strInput = scwin.getInputText();
+    scwin.gVar.arrItem = scwin.getListItem();
+};
+
+
+
+// setDelimiter 실행 결과(호출 형태, 열려 있던 리스트창의 닫힘 여부) 출력 (validation 2 ~ 4)
+scwin.btn_setDelimiter_onclick = function (e) {
+    if (scwin.gVar.strSetResult !== "") {
+        wf_body_bottom.getObj("scwin").setReturnValue(scwin.gVar.strSetResult);
+    }
+};
+
+
+
+// 입력창 표시값, 열린 리스트창의 아이템 표시값 출력 (validation 1 ~ 4)
+scwin.btn_getDisplayInfo_onclick = function (e) {
+    if (scwin.gVar.strInput !== null) {
+        wf_body_bottom.getObj("scwin").setReturnValue("입력창 : " + scwin.escapeText(scwin.gVar.strInput));
+    }
+    if (scwin.gVar.arrItem !== null) {
+        wf_body_bottom.getObj("scwin").setReturnValue("리스트창 아이템 : " + scwin.gVar.arrItem.join(", "));
+    }
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="displayMode" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_displayMode" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[label]]></xf:label>
+												<xf:value><![CDATA[label]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[value]]></xf:label>
+												<xf:value><![CDATA[value]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[value delim label]]></xf:label>
+												<xf:value><![CDATA[value delim label]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[label delim value]]></xf:label>
+												<xf:value><![CDATA[label delim value]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="allOption, chooseOption" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_option" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[true]]></xf:label>
+												<xf:value><![CDATA[true]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="delimiter" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 id="par_delimiter" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[/]]></xf:label>
+												<xf:value><![CDATA[/]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[''(Empty String)]]></xf:label>
+												<xf:value><![CDATA[empty]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_setDelimiter_onclick" id="btn_setDelimiter" label="setDelimiter"
+							style=""></w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getDisplayInfo_onclick" id="btn_getDisplayInfo" label="표시값 확인"
+							style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

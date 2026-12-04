@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] setDummyData" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261203" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+//  - 조합 수 : displayMode 5 x value 2 x label 2 -> 전체 20 / pairwise 10 (con/par 옵션 3개, 분리 기준 미해당)
+scwin.tData = {
+    "description" : "[autoComplete > M > setDummyData]<br/>임의의 아이템 값을 AutoComplete 컴포넌트의 Value, Label 값으로 설정합니다.",
+    "validation" : [
+        "컴포넌트의 아이템 선택은 해제되고, 메소드에 설정된 값으로 아이템이 추가되지 않습니다.",
+        "value(필수) 파라미터로 컴포넌트의 Value 로 적용될 값을 설정합니다.",
+        "label(필수) 파라미터로 컴포넌트의 Label 로 적용될 값을 설정합니다.",
+        "displayMode 속성은 적용되지 않으며 파라미터로 설정한 Label 값이 입력창에 그대로 표시됩니다.",
+        "ref 속성으로 바인딩된 DataCollection 에는 반영되지 않으며 onchange, onviewchange 이벤트는 발생하지 않습니다.",
+        "setDummyData() 메소드 실행 시 선택된 아이템이 해제되어 getSelectedIndex() 메소드는 -1 을 반환합니다.",
+        "getValue(), getText() 메소드는 setDummyData() 메소드에서 설정한 Value, Label 값을 반환합니다."
+    ]
+}
+
+// 아이템 (Label / Value 는 country / code)
+scwin.arrNation = [
+    { "country" : "대한민국", "code" : "0082" },
+    { "country" : "미국", "code" : "0001" },
+    { "country" : "프랑스", "code" : "0033" },
+    { "country" : "일본", "code" : "0081" }
+];
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (displayMode=value delim label, value=0049, label=독일)
+    con_displayMode.setValue("value delim label");
+    par_value.setValue("0049");
+    par_label.setValue("독일");
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target, ref DataMap 있으면 삭제 (Target 재생성 시 DataMap 도 초기 상태로 복원)
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+    if (typeof dma_nation !== 'undefined') {
+        $p.data.remove("dma_nation");
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- 아이템(Label / Value) : 대한민국 / 0082, 미국 / 0001, 프랑스 / 0033, 일본 / 0081\n- ref 는 DataMap 의 code 에 바인딩, 구분자(delimiter)는 콜론(:) 고정\n[절차]\n1. 조건 선택 -> Target 재생성 -> 화살표 버튼으로 미국 선택 -> 상태 확인 버튼 (실행 전)\n2. value, label 선택 -> setDummyData 버튼 (실행 후 상태 출력)"', '', 'label1');
+
+    // ref 바인딩 DataMap
+    let strDma = '';
+    strDma += '<w2:dataMap ' + $c.gcm.getNameSpace() + ' baseNode="map" id="dma_nation">';
+    strDma += '<w2:keyInfo>';
+    strDma += '<w2:key id="code" name="code" dataType="text"></w2:key>';
+    strDma += '</w2:keyInfo>';
+    strDma += '</w2:dataMap>';
+    $p.data.create(strDma);
+
+    // 미설정 옵션은 createCList 가 속성에서 제외
+    let properties = {
+        displayMode : con_displayMode.getValue(),
+        delimiter : ":",
+        ref : "data:dma_nation.code"
+    }
+    let cList = $c.gcm.createCList(properties);
+    let eList = $c.gcm.createEList(["onchange", "onviewchange"]);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' ' + eList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    for (let i = 0; i < scwin.arrNation.length; i++) {
+        strTarget += '<w2:item>';
+        strTarget += '<w2:label>' + scwin.arrNation[i].country + '</w2:label>';
+        strTarget += '<w2:value>' + scwin.arrNation[i].code + '</w2:value>';
+        strTarget += '</w2:item>';
+    }
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 화면에 보이는 입력창값 (편집 상태면 입력 요소, 아니면 표시 라벨)
+scwin.getDisplayText = function () {
+    let inputElem = target1.render.querySelector("[id='" + target1.id + "_input']");
+    let labelElem = target1.render.querySelector("[id='" + target1.id + "_label']");
+    if (inputElem && inputElem.offsetWidth > 0) {
+        return inputElem.value;
+    }
+    return labelElem ? labelElem.textContent : "";
+};
+
+
+
+// 입력창 / getValue, getText, getSelectedIndex / ref DataMap / 아이템 상태 출력
+//  - 입력창 : validation 3, 4 / getValue, getText, getSelectedIndex : validation 1 ~ 3, 6, 7 / ref DataMap : validation 5 / 아이템 : validation 1
+scwin.printState = function (strPrefix) {
+    wf_body_bottom.getObj("scwin").setReturnValue(strPrefix + "입력창 : '" + scwin.getDisplayText() + "'");
+
+    wf_body_bottom.getObj("scwin").setReturnValue("getValue() : " + JSON.stringify(target1.getValue()) + " / getText() : " + JSON.stringify(target1.getText()) + " / getSelectedIndex() : " + target1.getSelectedIndex());
+
+    wf_body_bottom.getObj("scwin").setReturnValue("ref DataMap code : '" + dma_nation.get("code") + "'");
+
+    let arrLabel = [];
+    let nCount = target1.getItemCount();
+    for (let i = 0; i < nCount; i++) {
+        arrLabel.push(target1.getItem(i).label + " / " + target1.getItem(i).value);
+    }
+    wf_body_bottom.getObj("scwin").setReturnValue("아이템(" + nCount + "개) : " + arrLabel.join(", "));
+};
+
+
+
+scwin.btn_getState_onclick = function (e) {
+    scwin.printState("");
+};
+
+
+
+// setDummyData 실행 후 상태 출력 (onchange, onviewchange 가 발생하면 상태 출력 앞에 표시됨)
+scwin.btn_setDummyData_onclick = function (e) {
+    let strValue = par_value.getValue();
+    let strLabel = par_label.getValue();
+    target1.setDummyData(strValue, strLabel);
+    scwin.printState("setDummyData('" + strValue + "', '" + strLabel + "') -> ");
+};
+
+
+
+// validation 5 : 이벤트 발생 여부
+scwin.target1_onchange = function (info) {
+    wf_body_bottom.getObj("scwin").setReturnValue("onchange 발생");
+};
+
+
+
+scwin.target1_onviewchange = function (info) {
+    wf_body_bottom.getObj("scwin").setReturnValue("onviewchange 발생");
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="displayMode" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_displayMode" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[label]]></xf:label>
+												<xf:value><![CDATA[label]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[value]]></xf:label>
+												<xf:value><![CDATA[value]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[value delim label]]></xf:label>
+												<xf:value><![CDATA[value delim label]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[label delim value]]></xf:label>
+												<xf:value><![CDATA[label delim value]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="value" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 id="par_value" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[0049]]></xf:label>
+												<xf:value><![CDATA[0049]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[0081]]></xf:label>
+												<xf:value><![CDATA[0081]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="label" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 id="par_label" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[독일]]></xf:label>
+												<xf:value><![CDATA[독일]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[일본]]></xf:label>
+												<xf:value><![CDATA[일본]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getState_onclick" id="btn_getState" label="상태 확인" style=""></w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_setDummyData_onclick" id="btn_setDummyData" label="setDummyData" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

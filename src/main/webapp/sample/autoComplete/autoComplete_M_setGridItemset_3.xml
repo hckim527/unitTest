@@ -1,0 +1,318 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] setGridItemset" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261203" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+//  - _3 : info.item 구성(Column 개수, 순서, header 지정/생략) (_1 : GridViewItemSet 정상 재정의 + 리스트창 너비/높이 / _2 : XML 형식, ItemSet/BindItemSet, 유효하지 않은 필수 파라미터)
+//  - 조합 수 : Column 개수 3 x 순서 2 x header 3 = 18, Column 1개 + 일부 생략 제외 16 -> pairwise 8 (par 옵션 3개)
+scwin.tData = {
+    "description" : "[autoComplete > M > setGridItemset]<br/>아이템이 GridViewItemSet 으로 정의되었을때 새로운 DataList 로 아이템을 재정의합니다.",
+    "validation" : [
+        "info.item(필수) 파라미터로 아이템 리스트창의 GridView 와 맵핑될 Column 의 정보를 객체 배열로 설정합니다.",
+        "info.item(필수) 파라미터 배열에 정의된 순서대로 아이템 리스트창에 Column 이 생성됩니다.",
+        "info.item.ref(필수) 파라미터로 아이템 리스트창의 Column 과 맵핑될 Column 의 ID 를 설정합니다.",
+        "info.item.header(선택) 파라미터로 아이템 리스트창의 Header Column 에 표시될 텍스트를 설정합니다.",
+        "info.item.header(선택) 파라미터를 생략하면 기본값 ''(Empty String)이 적용됩니다."
+    ]
+}
+
+// 디자인 시 아이템 (GridViewItemSet : 도시 / 코드 Column)
+scwin.arrCity = [
+    { "name" : "서울", "code" : "SEL" },
+    { "name" : "부산", "code" : "BSN" },
+    { "name" : "대구", "code" : "DGU" }
+];
+
+// setGridItemset 으로 새로 바인딩할 아이템
+scwin.arrNation = [
+    { "country" : "대한민국", "code" : "0082", "region" : "Asia" },
+    { "country" : "미국", "code" : "0001", "region" : "America" },
+    { "country" : "프랑스", "code" : "0033", "region" : "Europe" },
+    { "country" : "일본", "code" : "0081", "region" : "Asia" }
+];
+
+// item 으로 지정할 Column 과 header 텍스트 (DataList Column 순서)
+scwin.arrColumn = [
+    { "ref" : "country", "header" : "국가" },
+    { "ref" : "code", "header" : "코드" },
+    { "ref" : "region", "header" : "지역" }
+];
+
+// 상태 확인 버튼을 누르는 시점의 리스트창 정보
+scwin.gVar = { "objList" : null };
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 아이템 DataList 생성 (디자인 시 아이템 / 새로 바인딩할 아이템)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="dlt_city">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="name" name="name" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="code" name="code" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_city.setJSON(scwin.arrCity);
+
+    strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="dlt_nation">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="country" name="country" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="code" name="code" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="region" name="region" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_nation.setJSON(scwin.arrNation);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (Column 3개, DataList 순서, header 전부 지정)
+    par_itemCount.setValue("3");
+    par_itemOrder.setValue("dataList");
+    par_itemHeader.setValue("all");
+
+    // 버튼 클릭 시 리스트창이 먼저 닫히므로 mousedown capture 단계에서 리스트창 정보 기록
+    btn_getListInfo.render.addEventListener("mousedown", scwin.captureListInfo, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- 새 아이템 DataList : country, code, region Column (대한민국 0082 Asia, 미국 0001 America, 프랑스 0033 Europe, 일본 0081 Asia)\n- 실행 시 Label=country, Value=code, width / height 생략\n- Column 은 선택한 순서에서 앞에서부터 개수만큼 지정 (Header : country=국가, code=코드, region=지역)\n[절차]\n파라미터 선택 -> setGridItemset 버튼 -> 화살표 버튼으로 리스트창을 연 상태에서 상태 확인 버튼"', '', 'label1');
+
+    scwin.gVar.objList = null;
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    strTarget += '<w2:gridViewItemset nodeset="data:dlt_city" label="name" value="code">';
+    strTarget += '<w2:item ref="name" header="도시"></w2:item>';
+    strTarget += '<w2:item ref="code" header="코드"></w2:item>';
+    strTarget += '</w2:gridViewItemset>';
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 화면에 표시된 리스트창의 Header, Row 별 Column 값 반환 (리스트창이 표시되지 않았으면 null)
+scwin.getListInfo = function () {
+    let gridTableElem = document.querySelector("[id='" + target1.id + "_gridViewItemTable']");
+    if (!gridTableElem) {
+        return null;
+    }
+    let objStyle = getComputedStyle(gridTableElem);
+    if (objStyle.display === "none" || objStyle.visibility === "hidden") {
+        return null;
+    }
+
+    let arrHeader = Array.prototype.map.call(gridTableElem.querySelectorAll("[id='" + target1.id + "_gridViewItemTable_gridView_head_table'] th"), function (cell) {
+        return "'" + cell.textContent + "'";
+    });
+
+    // 숨겨진 Row 는 제외하고 Row 별 Column 값을 | 로 구분
+    let arrItem = [];
+    let rowList = gridTableElem.querySelectorAll("[id='" + target1.id + "_gridViewItemTable_gridView_body_tbody'] tr.grid_body_row");
+    for (let i = 0; i < rowList.length; i++) {
+        if (rowList[i].offsetHeight > 0) {
+            let arrCell = Array.prototype.map.call(rowList[i].querySelectorAll("td"), function (cell) {
+                return cell.textContent;
+            });
+            arrItem.push("'" + arrCell.join(" | ") + "'");
+        }
+    }
+    return { "header" : arrHeader, "item" : arrItem };
+};
+
+
+
+// 상태 확인 버튼 mousedown 시점(리스트창이 닫히기 전)의 리스트창 정보 기록
+scwin.captureListInfo = function (e) {
+    scwin.gVar.objList = null;
+    if (typeof target1 === 'undefined') {
+        return;
+    }
+    scwin.gVar.objList = scwin.getListInfo();
+};
+
+
+
+// 파라미터에 맞게 info.item 을 구성하여 setGridItemset 실행
+//  - Column 은 선택한 순서(DataList 순서 / 역순)에서 앞에서부터 개수만큼 지정
+//  - header 일부 생략은 마지막 Column 만 생략
+scwin.btn_setGridItemset_onclick = function (e) {
+    let arrColumn = scwin.arrColumn.slice();
+    if (par_itemOrder.getValue() === "reverse") {
+        arrColumn.reverse();
+    }
+    arrColumn = arrColumn.slice(0, Number(par_itemCount.getValue()));
+
+    let strHeader = par_itemHeader.getValue();
+    let arrItem = [];
+    for (let i = 0; i < arrColumn.length; i++) {
+        let objItem = { "ref" : arrColumn[i].ref };
+        if (strHeader === "all" || (strHeader === "part" && i < arrColumn.length - 1)) {
+            objItem.header = arrColumn[i].header;
+        }
+        arrItem.push(objItem);
+    }
+
+    let info = {
+        "nodeset" : "data:dlt_nation",
+        "label" : "country",
+        "value" : "code",
+        "item" : arrItem
+    };
+    target1.setGridItemset(info);
+};
+
+
+
+// 열린 리스트창의 Header, 아이템 출력 (validation 1 ~ 5)
+scwin.btn_getListInfo_onclick = function (e) {
+    let objList = scwin.gVar.objList;
+    if (objList !== null) {
+        wf_body_bottom.getObj("scwin").setReturnValue("Header : " + objList.header.join(", "));
+        wf_body_bottom.getObj("scwin").setReturnValue("아이템 : " + objList.item.join(", "));
+    }
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="item Column 개수" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 id="par_itemCount" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[1]]></xf:label>
+												<xf:value><![CDATA[1]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2]]></xf:label>
+												<xf:value><![CDATA[2]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[3]]></xf:label>
+												<xf:value><![CDATA[3]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="item 순서" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 id="par_itemOrder" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[DataList 순서 (country, code, region)]]></xf:label>
+												<xf:value><![CDATA[dataList]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[역순 (region, code, country)]]></xf:label>
+												<xf:value><![CDATA[reverse]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="item.header" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 id="par_itemHeader" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[전부 지정]]></xf:label>
+												<xf:value><![CDATA[all]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[일부 생략 (마지막 Column)]]></xf:label>
+												<xf:value><![CDATA[part]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[전부 생략]]></xf:label>
+												<xf:value><![CDATA[none]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_setGridItemset_onclick" id="btn_setGridItemset" label="setGridItemset"
+							style=""></w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getListInfo_onclick" id="btn_getListInfo" label="상태 확인"
+							style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

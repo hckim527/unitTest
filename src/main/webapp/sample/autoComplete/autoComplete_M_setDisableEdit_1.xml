@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] setDisableEdit" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261203" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[autoComplete > M > setDisableEdit]<br/>AutoComplete 컴포넌트의 disableEdit 속성을 설정합니다.",
+    "validation" : [
+        "disableEdit(필수) 파라미터로 컴포넌트의 입력창이 편집 모드로 전환되는 것을 차단할지 설정합니다.",
+        "disableEdit(필수) 파라미터를 true 로 설정하면, 입력창 클릭 시 편집 모드로 전환되지 않고 아이템 리스트창이 표시됩니다.",
+        "disableEdit(필수) 파라미터를 false 로 설정하면, editModeEvent 속성에 설정한 시점에 편집 모드로 전환되어 입력창에 검색어를 입력할 수 있습니다.",
+        "파라미터값을 true 로 설정하면 열려 있던 아이템 리스트창은 닫힙니다."
+    ]
+}
+
+// 아이템 (Bu 를 입력하면 Busan, Busanjin 2 건만 검색된다)
+scwin.arrCity = [
+    { "label" : "Seoul", "value" : "SEL" },
+    { "label" : "Seongnam", "value" : "SNM" },
+    { "label" : "Busan", "value" : "PUS" },
+    { "label" : "Busanjin", "value" : "BSJ" },
+    { "label" : "Jeju", "value" : "CJU" }
+];
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // 아이템 DataList 생성
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="dlt_city">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="label" name="label" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="value" name="value" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_city.setJSON(scwin.arrCity);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정 (disableEdit / editModeEvent 미설정, 파라미터 true)
+    con_disableEdit.setValue("1");
+    con_editModeEvent.setSelectedIndex(0);
+    par_disableEdit.setValue("true");
+
+    // 버튼을 눌러도 AutoComplete 의 포커스(편집 모드)와 열린 리스트창이 유지되도록 mousedown 을 버튼에서 멈춘다
+    //  -> 리스트창이 열린 상태에서 setDisableEdit 실행, 실행 후 이어서 클릭 / 키보드 입력 가능
+    btn_setDisableEdit.render.addEventListener("mousedown", scwin.keepState, true);
+    btn_getState.render.addEventListener("mousedown", scwin.keepState, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 컴포넌트 있으면 삭제
+    if (typeof label1 !== 'undefined') {
+        label1.remove();
+    }
+
+    if (typeof input_prev !== 'undefined') {
+        input_prev.remove();
+    }
+
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- 위쪽 "이전 입력" 입력창은 Tab 출발점, 아래쪽이 테스트 대상 AutoComplete\n- setDisableEdit, 상태 확인 버튼은 눌러도 AutoComplete 의 편집 모드와 리스트창을 유지\n[절차]\n1. disableEdit, editModeEvent 선택 -> Target 재생성 -> disableEdit 파라미터 선택 -> setDisableEdit\n2. AutoComplete 입력창 클릭 (또는 "이전 입력" 입력창 클릭 후 Tab 키) -> Bu 입력 -> 상태 확인\n3. Target 재생성 -> AutoComplete 입력창 클릭으로 리스트창을 연 상태에서 setDisableEdit\n[확인]\n- 상태 확인의 편집 모드 / 리스트창 / 표시 텍스트\n- setDisableEdit 출력의 실행 전후 리스트창"', '', 'label1');
+
+    // Tab 이동 출발점
+    await $c.gcm.createBasicInput('', '', 'input_prev');
+    input_prev.setValue("이전 입력");
+
+    // 미설정 옵션은 속성 자체를 넣지 않는다 (createCList 가 빈값 키 제외)
+    let properties = {
+        disableEdit : con_disableEdit.getText(),
+        editModeEvent : con_editModeEvent.getValue()
+    }
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' ' + cList + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    strTarget += '<w2:itemset nodeset="data:dlt_city">';
+    strTarget += '<w2:label ref="label"></w2:label>';
+    strTarget += '<w2:value ref="value"></w2:value>';
+    strTarget += '</w2:itemset>';
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 버튼 mousedown 을 멈춰 포커스 이동과 리스트창 닫힘을 막는다 (click 이벤트는 그대로 발생)
+scwin.keepState = function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+};
+
+
+
+// 리스트창에 표시된 아이템 (리스트창이 표시되지 않았으면 "미표시")
+scwin.getListInfo = function () {
+    let itemTableElem = document.querySelector("[id='" + target1.id + "_itemTable']");
+    if (!itemTableElem) {
+        return "미표시";
+    }
+    let objStyle = getComputedStyle(itemTableElem);
+    if (objStyle.display === "none" || objStyle.visibility === "hidden") {
+        return "미표시";
+    }
+
+    // 숨겨진 Row 는 제외하고 화면에 보이는 아이템만 수집
+    let arrItem = [];
+    let rowList = itemTableElem.querySelectorAll("[id='" + target1.id + "_itemTable_main'] tr");
+    for (let i = 0; i < rowList.length; i++) {
+        if (rowList[i].offsetHeight > 0) {
+            arrItem.push(rowList[i].textContent.trim());
+        }
+    }
+    return arrItem.join(", ");
+};
+
+
+
+// setDisableEdit 실행 후 disableEdit 속성과 실행 전후 리스트창 출력 (validation 1, 4)
+scwin.btn_setDisableEdit_onclick = function (e) {
+    let disableEdit = par_disableEdit.getValue() === "true";
+    let strBefore = scwin.getListInfo();
+
+    target1.setDisableEdit(disableEdit);
+
+    wf_body_bottom.getObj("scwin").setReturnValue("setDisableEdit(" + disableEdit + ") -> disableEdit 속성 : " + target1.options.disableEdit + " / 리스트창 : " + strBefore + " -> " + scwin.getListInfo());
+};
+
+
+
+// 클릭 / Tab 포커스 / 입력 후 편집 모드 여부, 리스트창, 표시 텍스트 출력 (validation 1 ~ 3)
+//  - 편집 모드 : 값 표시 영역이 숨겨지고 입력창이 표시된 상태
+//  - 표시 텍스트 : 편집 모드이면 입력창의 글자, 아니면 값 표시 영역의 글자
+scwin.btn_getState_onclick = function (e) {
+    let inputElem = document.querySelector("[id='" + target1.id + "_input']");
+    let labelElem = document.querySelector("[id='" + target1.id + "_label']");
+    let bEditMode = inputElem.offsetWidth > 0 && labelElem.offsetWidth === 0;
+
+    wf_body_bottom.getObj("scwin").setReturnValue("편집 모드 : " + bEditMode + " / 리스트창 : " + scwin.getListInfo() + " / 표시 텍스트 : " + (bEditMode ? inputElem.value : labelElem.textContent));
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="disableEdit" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_disableEdit" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="editModeEvent" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_editModeEvent" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[]]></xf:label>
+												<xf:value><![CDATA[]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[onclick]]></xf:label>
+												<xf:value><![CDATA[onclick]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[onfocus]]></xf:label>
+												<xf:value><![CDATA[onfocus]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="disableEdit" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="par_disableEdit" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[true]]></xf:label>
+												<xf:value><![CDATA[true]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[false]]></xf:label>
+												<xf:value><![CDATA[false]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td"></xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_setDisableEdit_onclick" id="btn_setDisableEdit" label="setDisableEdit"
+							style="">
+						</w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getState_onclick" id="btn_getState" label="상태 확인" style="">
+						</w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

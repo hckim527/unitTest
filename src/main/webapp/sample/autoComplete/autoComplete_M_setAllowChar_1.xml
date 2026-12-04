@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[autoComplete] setAllowChar" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261203" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[autoComplete > M > setAllowChar]<br/>AutoComplete 컴포넌트의 allowChar 속성을 설정합니다.",
+    "validation" : [
+        "allowChar(필수) 파라미터로 정규식의 문자클래스 형식으로 입력창에서 입력이 가능한 문자 집합을 설정합니다.",
+        "allowChar(필수) 파라미터는 정규식의 문자클래스에서 특수문자로 처리되는 ']', '-', '\\' 등의 문자는 이스케이프 처리하여 설정해야 합니다.",
+        "allowChar(필수) 파라미터의 설정값은 정규식의 문자클래스('[...]')에 반영되어 입력이 가능한 문자를 찾는 데 사용됩니다.",
+        "allowChar(필수) 파라미터를 '' 로 설정하면 입력이 가능한 문자의 제한이 해제됩니다.",
+        "입력창에 이미 입력된 값과 선택된 아이템은 변경되지 않으며, 메소드 실행 이후의 키보드 입력과 유효성 체크부터 적용됩니다."
+    ]
+}
+
+
+
+scwin.onpageload = async function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 아이템 DataList 생성 (Value 는 영문 대문자만)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + $c.gcm.getNameSpace() + ' baseNode="list" repeatNode="map" id="dlt_city">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="label" name="label" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="value" name="value" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_city.setJSON([
+        { "label" : "Seoul 서울", "value" : "SEL" },
+        { "label" : "Busan 부산", "value" : "PUS" },
+        { "label" : "Incheon 인천", "value" : "ICN" }
+    ]);
+
+    // 역슬래시가 포함된 옵션은 XML 에서 역슬래시가 늘어나므로 라벨을 문자 코드로 조립해 추가 (value 는 토큰)
+    let bs = String.fromCharCode(92);
+    par_allowChar.addItem("sampleAll", scwin.getAllowCharByToken("sampleAll"), 2);
+    par_allowChar.addItem("escHyphen", "a-z" + bs + "- (- 이스케이프)", 3);
+    par_allowChar.addItem("escBracket", "a-z" + bs + "] (] 이스케이프)", 4);
+    par_allowChar.addItem("escBackslash", "a-z" + bs + bs + " (역슬래시 이스케이프)", 5);
+
+    // 정적 select1 은 초기 selectedIndex 가 적용되지 않으므로 기본값 명시 설정
+    par_allowChar.setValue("0-9");
+
+    // 버튼 클릭 시 입력창 포커스가 유지되도록 mousedown 기본 동작(포커스 이동)을 막는다
+    //  -> 입력 중 setAllowChar 실행 후 이어서 키보드로 입력할 수 있다
+    btn_setAllowChar.render.addEventListener("mousedown", scwin.keepFocus, true);
+    btn_getInputValue.render.addEventListener("mousedown", scwin.keepFocus, true);
+
+    // comp 초기 생성
+    await scwin.comp_init();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+};
+
+
+
+// par_allowChar 값을 실제 allowChar 문자열로 변환
+//  - 역슬래시가 포함된 값은 XML 에서 역슬래시가 늘어나므로 토큰으로 두고 String.fromCharCode(92) 로 조립한다.
+scwin.getAllowCharByToken = function (token) {
+    let bs = String.fromCharCode(92);
+    if (token === "sampleAll") {
+        // 가이드 예시 : 숫자, 소문자, 대문자, 특수문자만 입력 가능
+        return "0-9a-zA-Z~!@#$%^&*()_+|" + bs + bs + bs + "-={}[" + bs + "]:" + '"' + ";'<>?,./";
+    } else if (token === "escHyphen") {
+        return "a-z" + bs + "-";
+    } else if (token === "escBracket") {
+        return "a-z" + bs + "]";
+    } else if (token === "escBackslash") {
+        return "a-z" + bs + bs;
+    } else if (token === "empty") {
+        return "";
+    }
+    return token;
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제] allowChar 미설정으로 생성, 아이템(Label / Value) : Seoul 서울 / SEL, Busan 부산 / PUS, Incheon 인천 / ICN\n[절차]\n1. 입력창 클릭 -> 키보드로 aZ9 입력 -> setAllowChar 버튼 -> 이어서 키보드로 bC8 와 -]!~ 역슬래시 키 입력 -> 입력값 확인 (두 버튼은 입력창 포커스를 유지)\n2. Target 재생성 -> 화살표 버튼으로 목록을 열어 Busan 부산 선택 -> validate -> setAllowChar 버튼 -> validate"', '', 'label1');
+
+    let strTarget = '';
+    strTarget += '<w2:autoComplete ' + $c.gcm.getNameSpace() + ' style="width:200px; height:30px;">';
+    strTarget += '<w2:choices>';
+    strTarget += '<w2:itemset nodeset="data:dlt_city">';
+    strTarget += '<w2:label ref="label"></w2:label>';
+    strTarget += '<w2:value ref="value"></w2:value>';
+    strTarget += '</w2:itemset>';
+    strTarget += '</w2:choices>';
+    strTarget += '</w2:autoComplete>';
+
+    await $p.dynamicCreate("target1", "autoComplete", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 버튼 mousedown 시 포커스 이동 방지 (입력창 편집 상태 유지)
+scwin.keepFocus = function (e) {
+    e.preventDefault();
+};
+
+
+
+// 화면에 보이는 입력창값 (편집 상태면 입력 요소, 아니면 표시 라벨)
+scwin.getDisplayText = function () {
+    let inputElem = target1.render.querySelector("[id='" + target1.id + "_input']");
+    let labelElem = target1.render.querySelector("[id='" + target1.id + "_label']");
+    if (inputElem && inputElem.offsetWidth > 0) {
+        return inputElem.value;
+    }
+    return labelElem ? labelElem.textContent : "";
+};
+
+
+
+// setAllowChar 실행 후 설정된 allowChar 속성과 실행 시점 입력창 값 출력 (validation 1 ~ 5)
+scwin.btn_setAllowChar_onclick = function (e) {
+    let allowChar = scwin.getAllowCharByToken(par_allowChar.getValue());
+    target1.setAllowChar(allowChar);
+    wf_body_bottom.getObj("scwin").setReturnValue("setAllowChar('" + allowChar + "') -> allowChar 속성 : '" + target1.options.allowChar + "' / 입력창 : '" + scwin.getDisplayText() + "'");
+};
+
+
+
+// 현재 allowChar 속성과 입력창 값 출력 (validation 1 ~ 5)
+scwin.btn_getInputValue_onclick = function (e) {
+    wf_body_bottom.getObj("scwin").setReturnValue("allowChar 속성 : '" + target1.options.allowChar + "' -> 입력창 : '" + scwin.getDisplayText() + "'");
+};
+
+
+
+// validate() 결과 출력 (validation 4, 5)
+scwin.btn_validate_onclick = function (e) {
+    let value = target1.getValue();
+    let rtn = target1.validate();
+    wf_body_bottom.getObj("scwin").setReturnValue("getValue() : '" + value + "' -> validate() : " + rtn);
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition"></xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="allowChar" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 id="par_allowChar" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[0-9]]></xf:label>
+												<xf:value><![CDATA[0-9]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[a-z]]></xf:label>
+												<xf:value><![CDATA[a-z]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA['' (빈 문자열)]]></xf:label>
+												<xf:value><![CDATA[empty]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td"></xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_setAllowChar_onclick" id="btn_setAllowChar" label="setAllowChar"
+							style="">
+						</w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getInputValue_onclick" id="btn_getInputValue"
+							label="입력값 확인" style="">
+						</w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_validate_onclick" id="btn_validate" label="validate"
+							style="">
+						</w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>
