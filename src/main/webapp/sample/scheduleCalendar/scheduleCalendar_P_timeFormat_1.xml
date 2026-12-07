@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] timeFormat" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261207" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[scheduleCalendar > P > timeFormat]<br/>일정의 제목 앞에 표시되는 시간의 표시 형식을 설정합니다.",
+    "validation" : [
+        "version='2.3','3.6' 인 경우에 동작합니다.",
+        "일정의 제목 앞에 표시되는 시간의 표시 형식을 시간 마스크 문자의 조합으로 설정합니다.",
+        "HH 설정 시, 시간을 24시간 형식의 2자리로 표시합니다.",
+        "H 설정 시, 시간을 24시간 형식의 1자리 또는 2자리로 표시합니다.",
+        "hh 설정 시, 시간을 12시간 형식의 2자리로 표시합니다.",
+        "h 설정 시, 시간을 12시간 형식의 1자리 또는 2자리로 표시합니다.",
+        "mm 설정 시, 분을 2자리로 표시합니다.",
+        "A 설정 시, 오전, 오후를 version='2.3' 이면 lang 속성, version='3.6' 이면 locale 속성에 설정한 언어로 표시합니다.",
+        "속성값을 설정하지 않으면 version='2.3' 이면 lang 속성, version='3.6' 이면 locale 속성에 설정한 언어의 시간 형식이 적용됩니다.",
+        "startColumn 에 설정한 Column 의 값이 시간을 포함한 일정에만 시간이 표시됩니다.",
+        "'agendaWeek','agendaDay','basicDay' View 에서는 endColumn 에 설정한 Column 값이 시간을 포함한 경우 시작/종료 시간이 모두 표시되며 timeFormat 속성이 적용됩니다.",
+        "일정의 표시에만 적용되며 DataList 의 Column 값은 변경되지 않습니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                                  // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_P_timeFormat_1"    // 페이지 재로드 시 조건 전달용 키
+};
+
+// 일정 데이터 (2025년 11월 고정, ioFormat 기본 yyyyMMdd + 시간 HHmmss)
+scwin.arrSchedule = [
+    { "schId" : "sch_01", "title" : "아침 회의", "startDate" : "20251111090500", "endDate" : "20251111100000" },
+    { "schId" : "sch_02", "title" : "제품 시연", "startDate" : "20251112143000", "endDate" : "20251112160000" },
+    { "schId" : "sch_03", "title" : "고객사 방문", "startDate" : "20251113", "endDate" : "20251113" },
+    { "schId" : "sch_04", "title" : "보고서 제출", "startDate" : "20251114170000", "endDate" : "20251114" }
+];
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : timeFormat 미설정 / version 3.6 / lang, locale 미설정
+    con_timeFormat.setValue("");
+    con_version.setValue("3.6");
+    con_lang.setValue("");
+    con_locale.setValue("");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_timeFormat.setValue(objSaved.timeFormat);
+            con_version.setValue(objSaved.version);
+            con_lang.setValue(objSaved.lang);
+            con_locale.setValue(objSaved.locale);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "timeFormat" : con_timeFormat.getValue(),
+                "version" : con_version.getValue(),
+                "lang" : con_lang.getValue(),
+                "locale" : con_locale.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-11, 일정 Column 은 시작일=startDate, 종료일=endDate 고정\n- 일정 : 11일 아침 회의 09:05~10:00, 12일 제품 시연 14:30~16:00, 13일 고객사 방문 (시간 없음), 14일 보고서 제출 17:00 (종료일은 시간 없음)\n- lang 조건은 version 2.3, locale 조건은 version 3.6 에 적용\n- 달력 라이브러리는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n[절차]\n1. 월 View 에서 상태 확인 버튼 클릭\n2. 헤더 오른쪽 View 버튼(version 2.3, 3.6 은 월, 주, 일, 일 순서로 month, agendaWeek, agendaDay, basicDay)으로 View 전환 -> 상태 확인 버튼 클릭 (일 단위 View 는 다음 버튼으로 12~14일 이동)\n[확인] 결과창의 일정별 표시 시각과 DataList 시작일, 종료일"', '', 'label1');
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    // 일정 DataList 생성 (createBasic 계열은 빈 dataList 등을 함께 선언하므로 직접 생성)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + strNameSpace + ' id="dlt_schedule" baseNode="list" repeatNode="map">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="schId" name="ID" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="title" name="제목" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="startDate" name="시작일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="endDate" name="종료일" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '<w2:data use="true"></w2:data>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_schedule.setJSON(scwin.arrSchedule);
+
+    let properties = {
+        version : con_version.getValue(),
+        timeFormat : con_timeFormat.getValue(),
+        lang : con_lang.getValue(),
+        locale : con_locale.getValue(),
+        dataList : "data:dlt_schedule",
+        idColumn : "schId",
+        titleColumn : "title",
+        startColumn : "startDate",
+        endColumn : "endDate",
+        defaultDate : "20251111",
+        // View 전환 버튼 (version 2.3, 3.6 은 viewIcon, 6.1.11 은 headerToolbarEnd 가 적용됨)
+        viewIcon : "month,agendaWeek,agendaDay,basicDay",
+        headerToolbarEnd : "dayGridMonth,timeGridWeek,timeGridDay,dayGridDay"
+    };
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' id="" style="width:700px; height:500px;">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+};
+
+
+
+// 상태 확인 : 현재 View, 일정별 표시 시각, DataList 의 시작일·종료일 - validation 1~12 판정 출력
+scwin.btn_checkStatus_onclick = function () {
+    let oReturn = wf_body_bottom.getObj("scwin");
+    let cView = "";
+    try {
+        cView = target1.getView().name || "";
+    } catch (e) {
+    }
+    oReturn.setReturnValue("View : " + cView + " / 표시 일정 : " + scwin.getDisplaySchedule());
+
+    let arrData = dlt_schedule.getAllJSON().map(function (oRow) {
+        return oRow.title + " = " + oRow.startDate + " ~ " + oRow.endDate;
+    });
+    oReturn.setReturnValue("DataList 시작일 ~ 종료일 : " + arrData.join(", "));
+};
+
+
+
+// 화면에 표시된 일정 : 제목 = 제목 앞에 표시된 시각 (일정 요소 class : 2.3, 3.6 은 fc-title, fc-time / 6.1.11 은 fc-event-title, fc-event-time)
+scwin.getDisplaySchedule = function () {
+    let arrInfo = [];
+    Array.from(target1.render.querySelectorAll(".fc-event")).forEach(function (el) {
+        let elTitle = el.querySelector(".fc-title, .fc-event-title");
+        if (!elTitle || elTitle.textContent.trim() === "" || el.getBoundingClientRect().width === 0) {
+            return;
+        }
+        let elTime = el.querySelector(".fc-time, .fc-event-time");
+        let cTime = elTime ? elTime.textContent.trim() : "";
+        let cInfo = elTitle.textContent.trim() + " = " + (cTime !== "" ? cTime : "시각 없음");
+        if (arrInfo.indexOf(cInfo) < 0) {
+            arrInfo.push(cInfo);
+        }
+    });
+    return arrInfo.length > 0 ? arrInfo.join(", ") : "없음";
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="timeFormat" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_timeFormat" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[HH:mm]]></xf:label>
+												<xf:value><![CDATA[HH:mm]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[H:mm]]></xf:label>
+												<xf:value><![CDATA[H:mm]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[hh:mm]]></xf:label>
+												<xf:value><![CDATA[hh:mm]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[h:mm]]></xf:label>
+												<xf:value><![CDATA[h:mm]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[A hh:mm]]></xf:label>
+												<xf:value><![CDATA[A hh:mm]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="version" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_version" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[2.3]]></xf:label>
+												<xf:value><![CDATA[2.3]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[3.6]]></xf:label>
+												<xf:value><![CDATA[3.6]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[6.1.11]]></xf:label>
+												<xf:value><![CDATA[6.1.11]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="lang" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_lang" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[en]]></xf:label>
+												<xf:value><![CDATA[en]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="locale" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_locale" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[en]]></xf:label>
+												<xf:value><![CDATA[en]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_checkStatus_onclick" id="btn_checkStatus" label="상태 확인" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

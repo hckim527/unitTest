@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] themeColumn" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261207" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// _1 : JSON 형식 오류, DataList 바인딩, 문자열/객체 값, rendering, class, textColor 담당
+// _2 : color, backgroundColor, borderColor 와 version 별 적용, 색상 형식 담당
+scwin.tData = {
+    "description" : "[scheduleCalendar > P > themeColumn]<br/>일정의 색상/클래스/표시방법 정보를 갖는 DataList Column 의 ID 를 설정합니다.",
+    "validation" : [
+        "color : 일정의 배경색과 테두리색에 적용될 색상을 설정합니다. (version 속성값에 따라 적용 범위가 달라집니다.)",
+        "backgroundColor : 일정의 배경색을 설정합니다. (version 속성값에 따라 적용 범위가 달라집니다.)",
+        "borderColor : 일정의 테두리색을 설정합니다. (version 속성값에 따라 적용 범위가 달라집니다.)",
+        "색상은 색상이름('blue','red'), 색상코드('#rrggbb'), 함수형 색상('rgb(255,0,255)','rgba(255,0,255,0.5)')등 다양한 형식으로 설정할 수 있습니다.",
+        "version='7' 이면 color > backgroundColor > borderColor 순서로 우선 순위를 가지며 상위의 Key 값이 설정되면 하위 Key 값은 무시되고 배경색과 테두리색에 상위 Key 값이 모두 적용됩니다.",
+        "version='7' 이 아니면 backgroundColor, borderColor Key 값이 배경색과 테두리색에 각각 적용되고, 두 Key 중 설정하지 않은 Key 가 있다면 color Key 값이 적용됩니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                                   // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_P_themeColumn_2"    // 페이지 재로드 시 조건 전달용 키
+};
+
+// 일정 데이터 (2025년 11월 고정), theme = themeColumn 값 (JSON 문자열)
+// 색상 형식 : color = 색상이름 red, backgroundColor = 색상코드 #0000ff, borderColor = 함수형 rgb(0,128,0), 보고서 제출 = 함수형 rgba
+scwin.arrSchedule = [
+    { "schId" : "sch_01", "title" : "주간 회의", "startDate" : "20251103", "endDate" : "20251103", "theme" : { "color" : "red" } },
+    { "schId" : "sch_02", "title" : "제품 시연", "startDate" : "20251104", "endDate" : "20251104", "theme" : { "backgroundColor" : "#0000ff" } },
+    { "schId" : "sch_03", "title" : "사내 교육", "startDate" : "20251105", "endDate" : "20251105", "theme" : { "borderColor" : "rgb(0,128,0)" } },
+    { "schId" : "sch_04", "title" : "고객사 방문", "startDate" : "20251106", "endDate" : "20251106", "theme" : { "color" : "red", "backgroundColor" : "#0000ff" } },
+    { "schId" : "sch_05", "title" : "예산 검토", "startDate" : "20251107", "endDate" : "20251107", "theme" : { "color" : "red", "borderColor" : "rgb(0,128,0)" } },
+    { "schId" : "sch_06", "title" : "채용 면접", "startDate" : "20251110", "endDate" : "20251110", "theme" : { "backgroundColor" : "#0000ff", "borderColor" : "rgb(0,128,0)" } },
+    { "schId" : "sch_07", "title" : "팀 워크숍", "startDate" : "20251111", "endDate" : "20251111", "theme" : { "color" : "red", "backgroundColor" : "#0000ff", "borderColor" : "rgb(0,128,0)" } },
+    { "schId" : "sch_08", "title" : "보고서 제출", "startDate" : "20251112", "endDate" : "20251112", "theme" : { "color" : "rgba(255,0,255,0.5)" } }
+];
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : version 6.1.11
+    con_version.setValue("6.1.11");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_version.setValue(objSaved.version);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+// version 2.3 은 일정이 표시되지 않아 제외, 'version=7 이 아닌 경우' 대표로 6.1.11 사용
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "version" : con_version.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-11 (월 View), themeColumn=theme 고정\n- 일정별 theme 값은 상태 확인 결과에 함께 표시\n- 달력 라이브러리는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n[확인] 상태 확인 버튼 -> 결과창의 일정별 배경색, 테두리색"', '', 'label1');
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    let arrData = scwin.arrSchedule.map(function (oRow) {
+        let oNew = Object.assign({}, oRow);
+        oNew.theme = JSON.stringify(oRow.theme);
+        return oNew;
+    });
+
+    // 일정 DataList 생성
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + strNameSpace + ' id="dlt_schedule" baseNode="list" repeatNode="map">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="schId" name="ID" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="title" name="제목" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="startDate" name="시작일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="endDate" name="종료일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="theme" name="테마" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '<w2:data use="true"></w2:data>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_schedule.setJSON(arrData);
+
+    let properties = {
+        version : con_version.getValue(),
+        dataList : "data:dlt_schedule",
+        idColumn : "schId",
+        titleColumn : "title",
+        startColumn : "startDate",
+        endColumn : "endDate",
+        themeColumn : "theme",
+        defaultDate : "20251111"
+    };
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' id="" style="width:700px; height:700px;" dayMaxEvents="false">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+};
+
+
+
+// 상태 확인 : 일정별 theme 값과 배경색, 테두리색 - validation 1~6 판정 출력
+scwin.btn_checkStatus_onclick = function () {
+    let oReturn = wf_body_bottom.getObj("scwin");
+    scwin.arrSchedule.forEach(function (oRow) {
+        let cTheme = JSON.stringify(oRow.theme);
+        let elEvent = scwin.getEventEl(oRow.title);
+        if (!elEvent) {
+            oReturn.setReturnValue(oRow.title + " " + cTheme + " -> 미표시");
+            return;
+        }
+        let oStyle = getComputedStyle(elEvent);
+        oReturn.setReturnValue(oRow.title + " " + cTheme + " -> 배경 " + oStyle.backgroundColor + " / 테두리 " + oStyle.borderTopColor);
+    });
+};
+
+
+
+// 화면에 보이는지 여부
+scwin.isVisible = function (el) {
+    let oRect = el.getBoundingClientRect();
+    return oRect.width > 0 && oRect.height > 0 && getComputedStyle(el).visibility !== "hidden";
+};
+
+
+
+// 제목이 cTitle 인 일정 요소 (6.1.11 은 a.fc-event, 7 은 role=button 일정 요소)
+scwin.getEventEl = function (cTitle) {
+    let elFound = null;
+    Array.from(target1.render.querySelectorAll(".fc-event:not(.fc-bg-event), [role='button'][style*='--fc-event-color']")).some(function (el) {
+        if (scwin.isVisible(el) && el.textContent.indexOf(cTitle) > -1) {
+            elFound = el;
+            return true;
+        }
+        return false;
+    });
+    return elFound;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="version" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_version" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[6.1.11]]></xf:label>
+												<xf:value><![CDATA[6.1.11]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[7]]></xf:label>
+												<xf:value><![CDATA[7]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_checkStatus_onclick" id="btn_checkStatus" label="상태 확인" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

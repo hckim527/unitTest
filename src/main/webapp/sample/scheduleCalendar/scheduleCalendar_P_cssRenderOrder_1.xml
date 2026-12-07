@@ -1,0 +1,309 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] cssRenderOrder" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261207" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[scheduleCalendar > P > cssRenderOrder]<br/>컴포넌트에 달력을 표시하기 위해 불러오는 CSS 파일을 'head' 요소의 어느 위치에 추가할지 설정합니다.",
+    "validation" : [
+        "version='2.3','3.6','7' 인 경우에 동작합니다.",
+        "true 설정 시, 달력 표시를 위해 불러오는 CSS 파일을 'head' 요소의 첫번째 링크('link') 요소 바로 다음에 추가합니다.",
+        "true 설정 시, 'head' 요소에서 달력 표시를 위해 불러오는 CSS 파일보다 뒤에 있는 CSS 파일에 같은 우선순위의 스타일이 정의되어 있으면 뒤에 있는 CSS 파일의 스타일이 우선 적용됩니다.",
+        "false 설정 시, 달력 표시를 위해 불러오는 CSS 파일을 'head' 요소의 맨 마지막에 추가합니다.",
+        "미설정 시, 달력 표시를 위해 불러오는 CSS 파일을 'head' 요소의 맨 마지막에 추가합니다.",
+        "false 설정 시, 먼저 추가된 CSS 파일에 같은 우선순위의 스타일이 정의되어 있어도 달력 표시를 위해 불러오는 CSS 파일의 스타일이 우선 적용됩니다.",
+        "version='6.1.11' 인 경우 CSS 파일을 불러오지 않고 달력의 스타일을 'style' 요소로 직접 추가하므로 cssRenderOrder 속성은 적용되지 않습니다.",
+        "'head' 요소에 링크('link') 요소가 2개 미만이면 cssRenderOrder='true' 여도 CSS 파일이 'head' 요소의 맨 마지막에 추가됩니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                                      // 이 페이지에서 Target 생성 여부 (달력 CSS 는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_P_cssRenderOrder_1",   // 페이지 재로드 시 조건 전달용 키
+    "cCompareId" : "lnk_compareCss"                          // 비교용 CSS 링크 id
+};
+
+// 비교용 CSS : 달력 CSS 와 같은 우선순위의 스타일 정의
+// - version 2.3 / 3.6 : fullcalendar.css 의 .fc { text-align: left; }
+// - version 7 : palette.css 의 :root { --fc-classic-today: ... }
+scwin.cCompareCss = ".fc { text-align: right; } :root { --fc-classic-today: #ff0000; }";
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : version 7 / cssRenderOrder 미설정 / head 링크 유지
+    con_version.setValue("7");
+    con_cssRenderOrder.setValue("1");
+    con_headLink.setValue("keep");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_version.setValue(objSaved.version);
+            con_cssRenderOrder.setValue(objSaved.cssRenderOrder);
+            con_headLink.setValue(objSaved.headLink);
+        }
+    } catch (e) {
+    }
+
+    // head 맨 끝에 비교용 CSS 추가
+    let elLink = document.createElement("link");
+    elLink.id = scwin.gVar.cCompareId;
+    elLink.rel = "stylesheet";
+    elLink.type = "text/css";
+    elLink.href = "data:text/css," + encodeURIComponent(scwin.cCompareCss);
+    document.head.appendChild(elLink);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 달력 CSS 는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "version" : con_version.getValue(),
+                "cssRenderOrder" : con_cssRenderOrder.getValue(),
+                "headLink" : con_headLink.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] head 맨 끝에 비교용 CSS (달력 CSS 와 같은 우선순위 스타일) 추가\n- 달력 CSS 는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n- head 링크 조건이 첫번째 링크 1개만이면 나머지 링크를 잠시 뺀 상태로 생성하고 출력 후 되돌림\n[확인] 결과창의 head 링크 순서, 같은 우선순위 스타일 적용 결과"', '', 'label1');
+
+    let cVersion = con_version.getValue();
+    let elHead = document.head;
+
+    // head 링크 1개 조건 : 첫번째 링크 외 링크를 잠시 제거
+    let arrRemoved = [];
+    if (con_headLink.getValue() === "one") {
+        arrRemoved = Array.from(elHead.querySelectorAll("link")).slice(1);
+        arrRemoved.forEach(function (el) {
+            el.remove();
+        });
+    }
+
+    let properties = {
+        version : cVersion,
+        cssRenderOrder : con_cssRenderOrder.getText()
+    };
+    let cList = $c.gcm.createCList(properties);
+    await $c.gcm.createBasicScheduleCalendar(cList);
+
+    let oReturn = wf_body_bottom.getObj("scwin");
+
+    // version 6.1.11 : 달력 스타일이 style 요소로 추가되는지 확인 - validation 7 판정 출력
+    if (cVersion === "6.1.11") {
+        let bStyle = await scwin.waitFor(function () {
+            return !!document.querySelector("style[data-fullcalendar]");
+        }, 5000);
+        oReturn.setReturnValue("head 링크 순서 : " + scwin.getLinkOrder());
+        oReturn.setReturnValue("달력 style 요소 : " + (bStyle ? "있음" : "없음"));
+        scwin.restoreLinks(arrRemoved);
+        return;
+    }
+
+    // 달력 CSS 링크가 추가되고 로드될 때까지 대기
+    await scwin.waitFor(function () {
+        let arrCalendar = scwin.getCalendarLinks();
+        return arrCalendar.length > 0 && arrCalendar.every(function (el) {
+            return !!el.sheet;
+        });
+    }, 5000);
+
+    // 달력 CSS 추가 위치 - validation 1, 2, 4, 5, 8 판정 출력
+    oReturn.setReturnValue("head 링크 순서 : " + scwin.getLinkOrder());
+
+    scwin.restoreLinks(arrRemoved);
+    await scwin.waitFor(function () {
+        let elCompare = document.getElementById(scwin.gVar.cCompareId);
+        return !!(elCompare && elCompare.sheet);
+    }, 3000);
+
+    // 같은 우선순위 스타일이 달력 CSS / 비교용 CSS 중 어느 쪽에서 적용되는지 - validation 3, 6 판정 출력
+    let bCompare = false;
+    if (cVersion === "7") {
+        let cToday = getComputedStyle(document.documentElement).getPropertyValue("--fc-classic-today").trim().toLowerCase();
+        bCompare = (cToday === "#ff0000");
+    } else {
+        bCompare = (getComputedStyle(target1.render).textAlign === "right");
+    }
+    oReturn.setReturnValue("같은 우선순위 스타일 적용 : " + (bCompare ? "비교용 CSS" : "달력 CSS"));
+};
+
+
+
+// 달력 표시를 위해 불러온 CSS 링크 목록
+scwin.getCalendarLinks = function () {
+    return Array.from(document.head.querySelectorAll("link")).filter(function (el) {
+        return /externalJS\/full[cC]alendar/.test(el.getAttribute("href") || "");
+    });
+};
+
+
+
+// head 링크 순서 (파일명, 비교용 CSS 는 이름으로 표시)
+scwin.getLinkOrder = function () {
+    return Array.from(document.head.querySelectorAll("link")).map(function (el) {
+        if (el.id === scwin.gVar.cCompareId) {
+            return "비교용 CSS";
+        }
+        return (el.getAttribute("href") || "").split("?")[0].split("/").pop();
+    }).join(" > ");
+};
+
+
+
+// 잠시 제거한 링크를 첫번째 링크 바로 다음에 원래 순서대로 되돌림
+scwin.restoreLinks = function (arrRemoved) {
+    if (arrRemoved.length === 0) {
+        return;
+    }
+    let elFirst = document.head.querySelector("link");
+    let elRef = elFirst ? elFirst.nextSibling : null;
+    arrRemoved.forEach(function (el) {
+        document.head.insertBefore(el, elRef);
+    });
+};
+
+
+
+// 조건 충족까지 대기 (최대 nTimeout ms)
+scwin.waitFor = async function (fnCheck, nTimeout) {
+    let nStart = Date.now();
+    while (Date.now() - nStart < nTimeout) {
+        if (fnCheck()) {
+            return true;
+        }
+        await new Promise(function (resolve) {
+            setTimeout(resolve, 50);
+        });
+    }
+    return fnCheck();
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="cssRenderOrder" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_cssRenderOrder" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="version" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_version" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[2.3]]></xf:label>
+												<xf:value><![CDATA[2.3]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[3.6]]></xf:label>
+												<xf:value><![CDATA[3.6]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[7]]></xf:label>
+												<xf:value><![CDATA[7]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[6.1.11]]></xf:label>
+												<xf:value><![CDATA[6.1.11]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="head 링크" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_headLink" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[기존 링크 유지]]></xf:label>
+												<xf:value><![CDATA[keep]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[첫번째 링크 1개만]]></xf:label>
+												<xf:value><![CDATA[one]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

@@ -1,0 +1,453 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] themeColumn" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261207" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<style><![CDATA[
+.sch-important { font-weight: bold; }
+.sch-visit { font-style: italic; }
+.sch-review { text-decoration: underline; }
+.sch-urgent { letter-spacing: 2px; }
+]]></style>
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// _1 : JSON 형식 오류, DataList 바인딩, 문자열/객체 값, rendering, class, textColor 담당
+// _2 : color, backgroundColor, borderColor 와 version 별 적용, 색상 형식 담당
+scwin.tData = {
+    "description" : "[scheduleCalendar > P > themeColumn]<br/>일정의 색상/클래스/표시방법 정보를 갖는 DataList Column 의 ID 를 설정합니다.",
+    "validation" : [
+        "Column 값이 JSON 형식이 아닌 Row 가 하나라도 있으면 컴포넌트에 모든 일정이 표시되지 않습니다.",
+        "dataList 속성으로 DataList 가 바인딩된 경우에 동작합니다.",
+        "Column 의 값은 JSON 형식의 문자열 또는 객체로 설정하며 다음의 Key 를 사용할 수 있습니다.",
+        "rendering Key 를 '' 로 설정 시, 일반 일정으로 표시됩니다. rendering Key 를 설정하지 않은 경우와 같습니다.",
+        "rendering Key 를 'background' 로 설정 시, 일정의 기간에 해당하는 날짜 영역에 배경색으로 표시됩니다.",
+        "rendering Key 를 'inverse-background' 로 설정 시, 일정의 기간을 제외한 나머지 날짜 영역에 배경색으로 표시됩니다.",
+        "class : 일정에 적용할 클래스 이름을 설정하며, 공백으로 구분하여 여러 클래스를 설정하거나 version='7' 이 아닌 경우 배열로도 설정할 수 있습니다.",
+        "textColor : 일정의 글자색을 설정합니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                                   // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_P_themeColumn_1"    // 페이지 재로드 시 조건 전달용 키
+};
+
+// 일정 데이터 (2025년 11월 고정), theme = themeColumn 값
+scwin.arrSchedule = [
+    { "schId" : "sch_01", "title" : "주간 회의", "startDate" : "20251103", "endDate" : "20251103", "theme" : { "rendering" : "", "color" : "rgb(0,102,204)" } },
+    { "schId" : "sch_02", "title" : "제품 시연", "startDate" : "20251105", "endDate" : "20251105", "theme" : { "color" : "rgb(0,102,204)" } },
+    { "schId" : "sch_03", "title" : "사내 교육", "startDate" : "20251112", "endDate" : "20251114", "theme" : { "rendering" : "background", "color" : "rgb(255,165,0)" } },
+    { "schId" : "sch_04", "title" : "시스템 점검", "startDate" : "20251124", "endDate" : "20251127", "theme" : { "rendering" : "inverse-background", "color" : "rgb(128,128,128)" } },
+    { "schId" : "sch_05", "title" : "고객사 방문", "startDate" : "20251118", "endDate" : "20251118", "theme" : { "class" : "sch-important sch-visit" } },
+    { "schId" : "sch_06", "title" : "예산 검토", "startDate" : "20251119", "endDate" : "20251119", "theme" : { "class" : ["sch-review", "sch-urgent"] } },
+    { "schId" : "sch_07", "title" : "팀 워크숍", "startDate" : "20251120", "endDate" : "20251120", "theme" : { "color" : "rgb(0,0,0)", "textColor" : "rgb(255,255,0)" } }
+];
+
+// JSON 형식이 아닌 값을 갖는 Row (형식 오류 Row 조건)
+scwin.oErrorRow = { "schId" : "sch_08", "title" : "보고서 제출", "startDate" : "20251121", "endDate" : "20251121", "theme" : "긴급" };
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : version 6.1.11 / dataList 바인딩 / 값 형식 문자열 / 형식 오류 Row 미포함
+    con_version.setValue("6.1.11");
+    con_dataList.setValue("data:dlt_schedule");
+    con_valueType.setValue("string");
+    con_errorRow.setValue("N");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_version.setValue(objSaved.version);
+            con_dataList.setValue(objSaved.dataList);
+            con_valueType.setValue(objSaved.valueType);
+            con_errorRow.setValue(objSaved.errorRow);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+// version 2.3 은 일정이 표시되지 않아 제외, 'version=7 이 아닌 경우' 대표로 6.1.11 사용
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "version" : con_version.getValue(),
+                "dataList" : con_dataList.getValue(),
+                "valueType" : con_valueType.getValue(),
+                "errorRow" : con_errorRow.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-11 (월 View), themeColumn=theme 고정\n- 일정 : 3일 주간 회의, 5일 제품 시연, 12~13일 사내 교육, 18일 고객사 방문, 19일 예산 검토, 20일 팀 워크숍, 24~26일 시스템 점검 (형식 오류 Row 포함 시 21일 보고서 제출)\n- dataList 미바인딩 조건은 같은 일정을 addSchedule 로 추가 (theme Key 포함)\n- 달력 라이브러리는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n[확인] 상태 확인 버튼 -> 결과창의 일정별 표시 방법, 색상, 클래스"', '', 'label1');
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    // 일정 데이터 : 값 형식 조건에 따라 theme 을 JSON 문자열 또는 객체로 설정
+    let bString = con_valueType.getValue() === "string";
+    let arrData = scwin.arrSchedule.map(function (oRow) {
+        let oNew = Object.assign({}, oRow);
+        oNew.theme = bString ? JSON.stringify(oRow.theme) : oRow.theme;
+        return oNew;
+    });
+    if (con_errorRow.getValue() === "Y") {
+        arrData.push(Object.assign({}, scwin.oErrorRow));
+    }
+
+    // 일정 DataList 생성
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + strNameSpace + ' id="dlt_schedule" baseNode="list" repeatNode="map">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="schId" name="ID" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="title" name="제목" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="startDate" name="시작일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="endDate" name="종료일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="theme" name="테마" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '<w2:data use="true"></w2:data>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_schedule.setJSON(arrData);
+
+    let properties = {
+        version : con_version.getValue(),
+        dataList : con_dataList.getValue(),
+        idColumn : "schId",
+        titleColumn : "title",
+        startColumn : "startDate",
+        endColumn : "endDate",
+        themeColumn : "theme",
+        defaultDate : "20251111"
+    };
+    let cList = $c.gcm.createCList(properties);
+
+    // 같은 날짜의 일정이 숨지 않도록 dayMaxEvents="false"
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' id="" style="width:700px; height:700px;" dayMaxEvents="false">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+
+    // dataList 미바인딩 : 같은 일정을 addSchedule 로 추가 (theme Key 포함)
+    if (con_dataList.getValue() === "" && scwin.target1) {
+        arrData.forEach(function (oRow) {
+            scwin.target1.addSchedule({ "id" : oRow.schId, "title" : oRow.title, "start" : oRow.startDate, "end" : oRow.endDate, "theme" : oRow.theme });
+        });
+    }
+};
+
+
+
+// 상태 확인 : 일정별 표시 방법, 색상, 클래스 - validation 1~8 판정 출력
+scwin.btn_checkStatus_onclick = function () {
+    let oReturn = wf_body_bottom.getObj("scwin");
+    let arrRow = scwin.arrSchedule.concat(con_errorRow.getValue() === "Y" ? [scwin.oErrorRow] : []);
+    arrRow.forEach(function (oRow) {
+        oReturn.setReturnValue(oRow.title + " : " + scwin.getScheduleState(oRow));
+    });
+};
+
+
+
+// 일정 1건의 표시 상태
+scwin.getScheduleState = function (oRow) {
+    let oTheme = (typeof oRow.theme === "object") ? oRow.theme : {};
+    let cColor = scwin.toRgb(oTheme.color || "");
+
+    // 배경 표시 일정 (background / inverse-background) : 배경 요소가 있는 날짜 칸
+    if (oTheme.rendering === "background" || oTheme.rendering === "inverse-background") {
+        let arrBgDate = scwin.getBgDates(cColor);
+        if (arrBgDate.length > 0) {
+            if (oTheme.rendering === "background") {
+                return "배경 표시 날짜 " + arrBgDate.join(", ") + " / 배경 " + cColor;
+            }
+            let arrNoBg = scwin.getMonthDates().filter(function (cDate) {
+                return arrBgDate.indexOf(cDate) < 0;
+            });
+            return "배경 미표시 날짜 " + arrNoBg.join(", ") + " (배경 표시 날짜 " + arrBgDate.length + "개) / 배경 " + cColor;
+        }
+    }
+
+    // 일반 일정 요소
+    let elEvent = scwin.getEventEl(oRow.title);
+    if (!elEvent) {
+        return "미표시";
+    }
+    let oStyle = getComputedStyle(elEvent);
+    let arrClass = Array.from(elEvent.classList).filter(function (c) {
+        return c.indexOf("sch-") === 0;
+    });
+    let elTitle = scwin.getTitleEl(elEvent, oRow.title);
+    let cText = elTitle ? getComputedStyle(elTitle).color : "";
+    return "일반 일정 (" + scwin.getDateOf(elEvent) + ") / 배경 " + oStyle.backgroundColor + " / 글자 " + cText + " / class : " + (arrClass.join(" ") || "없음");
+};
+
+
+
+// 색상 문자열을 rgb() 형식으로 변환
+scwin.toRgb = function (cColor) {
+    if (!cColor) {
+        return "";
+    }
+    let el = document.createElement("div");
+    el.style.color = cColor;
+    document.body.appendChild(el);
+    let cRgb = getComputedStyle(el).color;
+    document.body.removeChild(el);
+    return cRgb;
+};
+
+
+
+// 화면에 보이는지 여부
+scwin.isVisible = function (el) {
+    let oRect = el.getBoundingClientRect();
+    return oRect.width > 0 && oRect.height > 0 && getComputedStyle(el).visibility !== "hidden";
+};
+
+
+
+// 달력 본문의 날짜 칸 목록 (data-date 속성을 갖는 날짜 칸)
+scwin.getDayCells = function () {
+    return Array.from(target1.render.querySelectorAll(".fc-daygrid-day[data-date], td.fc-day[data-date]")).filter(function (el) {
+        return scwin.isVisible(el);
+    });
+};
+
+
+
+// 11월 날짜 목록
+scwin.getMonthDates = function () {
+    let arrDate = [];
+    scwin.getDayCells().forEach(function (el) {
+        let cDate = el.getAttribute("data-date");
+        if (cDate.indexOf("2025-11-") === 0 && arrDate.indexOf(cDate) < 0) {
+            arrDate.push(cDate);
+        }
+    });
+    return arrDate.sort();
+};
+
+
+
+// 요소 중심이 들어있는 날짜 칸의 날짜
+scwin.getDateOf = function (el) {
+    let oRect = el.getBoundingClientRect();
+    let nX = oRect.left + Math.min(oRect.width / 2, 10);
+    let nY = oRect.top + oRect.height / 2;
+    let cDate = "";
+    scwin.getDayCells().some(function (elCell) {
+        let oCell = elCell.getBoundingClientRect();
+        if (nX >= oCell.left && nX <= oCell.right && nY >= oCell.top && nY <= oCell.bottom) {
+            cDate = elCell.getAttribute("data-date");
+            return true;
+        }
+        return false;
+    });
+    return cDate;
+};
+
+
+
+// 배경색이 cColor 인 배경 요소가 있는 11월 날짜 목록 (6.1.11 은 fc-bg-event, 7 은 일정 색상 변수를 갖는 비버튼 요소)
+scwin.getBgDates = function (cColor) {
+    let arrDate = [];
+    Array.from(target1.render.querySelectorAll(".fc-bg-event, [style*='--fc-event-color']:not([role='button'])")).forEach(function (el) {
+        if (!scwin.isVisible(el) || scwin.getEventColor(el) !== cColor) {
+            return;
+        }
+        let oRect = el.getBoundingClientRect();
+        scwin.getDayCells().forEach(function (elCell) {
+            let oCell = elCell.getBoundingClientRect();
+            let nX = oCell.left + oCell.width / 2;
+            let nY = oCell.top + oCell.height / 2;
+            let cDate = elCell.getAttribute("data-date");
+            if (nX >= oRect.left && nX <= oRect.right && nY >= oRect.top && nY <= oRect.bottom && cDate.indexOf("2025-11-") === 0 && arrDate.indexOf(cDate) < 0) {
+                arrDate.push(cDate);
+            }
+        });
+    });
+    return arrDate.sort();
+};
+
+
+
+// 배경 요소의 색상 (7 은 배경이 반투명 혼합색이라 일정 색상 변수값 사용)
+scwin.getEventColor = function (el) {
+    let cVar = getComputedStyle(el).getPropertyValue("--fc-event-color").trim();
+    return cVar ? scwin.toRgb(cVar) : getComputedStyle(el).backgroundColor;
+};
+
+
+
+// 제목이 cTitle 인 일반 일정 요소
+scwin.getEventEl = function (cTitle) {
+    let elFound = null;
+    // 6.1.11 은 a.fc-event, 7 은 role=button 일정 요소
+    Array.from(target1.render.querySelectorAll(".fc-event:not(.fc-bg-event), [role='button'][style*='--fc-event-color']")).some(function (el) {
+        if (scwin.isVisible(el) && el.textContent.indexOf(cTitle) > -1) {
+            elFound = el;
+            return true;
+        }
+        return false;
+    });
+    return elFound;
+};
+
+
+
+// 일정 요소 안의 제목 텍스트 요소
+scwin.getTitleEl = function (elEvent, cTitle) {
+    let elFound = null;
+    Array.from(elEvent.querySelectorAll("*")).some(function (el) {
+        if (el.children.length === 0 && el.textContent.trim() === cTitle) {
+            elFound = el;
+            return true;
+        }
+        return false;
+    });
+    return elFound;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="version" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_version" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[6.1.11]]></xf:label>
+												<xf:value><![CDATA[6.1.11]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[7]]></xf:label>
+												<xf:value><![CDATA[7]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="dataList" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_dataList" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[data:dlt_schedule]]></xf:label>
+												<xf:value><![CDATA[data:dlt_schedule]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="Column 값 형식" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_valueType" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[JSON 문자열]]></xf:label>
+												<xf:value><![CDATA[string]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[객체]]></xf:label>
+												<xf:value><![CDATA[object]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="JSON 형식 오류 Row" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_errorRow" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[미포함]]></xf:label>
+												<xf:value><![CDATA[N]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[포함]]></xf:label>
+												<xf:value><![CDATA[Y]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_checkStatus_onclick" id="btn_checkStatus" label="상태 확인" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>
