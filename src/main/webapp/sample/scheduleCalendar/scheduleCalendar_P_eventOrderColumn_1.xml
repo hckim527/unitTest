@@ -1,0 +1,356 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] eventOrderColumn" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261209" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[
+// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[scheduleCalendar > P > eventOrderColumn]<br/>일정의 표시 순서 정보를 갖는 DataList Column 의 ID 를 설정합니다.",
+    "validation" : [
+        "version='3.6','6.1.11','7' 인 경우에 동작합니다.",
+        "미설정 시, 시작일(빠른)/기간(긴/하루종일)/제목(가나다) 순으로 일정이 정렬되어 표시됩니다.",
+        "version='6.1.11','7' 인 경우, 일정의 시작일과 기간에 관계없이 같은 주의 일정을 eventOrderColumn 에 설정한 Column 값으로 정렬합니다.",
+        "version='3.6' 인 경우, 시작일(빠른)/기간(긴/하루종일)/제목(가나다) 순으로 먼저 정렬되고, 세 값이 모두 같을때만 eventOrderColumn 에 설정한 Column 값으로 정렬합니다.",
+        "표시 순서를 정하는 일정의 Column 값이 모두 숫자면 숫자로 정렬되고, 0 이나 문자가 있으면 문자열로 정렬되어 표시됩니다.",
+        "selectable='true' 일때 마우스로 추가한 일정은 eventOrderColumn 에 설정한 Column 에 DataList 의 마지막 Row 와 같은 값이 저장됩니다.",
+        "DataList 에 저장된 일정이 없으면 eventOrderColumn 에 설정한 Column 에 0 이 저장됩니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                                        // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_P_eventOrderColumn_1",  // 페이지 재로드 시 조건 전달용 키
+    "cEventSelector" : ".fc-event, [role='listitem'] > [role='button']"  // 일정 요소 (7 은 클래스명이 바뀌어 role 로 찾음)
+};
+
+// 일정 데이터 (2025년 11월 고정)
+//  - 11월 12일 : 가 회의, 나 보고, 다 점검 (하루) + 라 출장 (11일 ~ 13일, 기간 긴 일정)
+//  - 11월 14일 : 정기 점검 2개 (시작일, 기간, 제목이 같고 색상만 빨강, 파랑으로 다름)
+// orderNo 값 (con_orderData) : 가 회의, 나 보고, 다 점검, 라 출장, 정기 점검(빨강), 정기 점검(파랑) 순서
+scwin.oOrderData = {
+    "number" : ["10", "2", "1", "3", "10", "9"],   // 숫자만
+    "zero" : ["10", "2", "0", "3", "10", "0"],     // 0 포함
+    "text" : ["10", "2", "1", "B", "10", "9"]      // 문자 포함
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : eventOrderColumn orderNo / 숫자만 / version 6.1.11 / selectable 미설정
+    con_eventOrderColumn.setValue("orderNo");
+    con_orderData.setValue("number");
+    con_version.setValue("6.1.11");
+    con_selectable.setValue("1");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_eventOrderColumn.setValue(objSaved.eventOrderColumn);
+            con_orderData.setValue(objSaved.orderData);
+            con_version.setValue(objSaved.version);
+            con_selectable.setValue(objSaved.selectable);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+// version 2.3 은 일정 데이터가 있어도 렌더링 중 오류로 일정이 표시되지 않아 조건에서 제외
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "eventOrderColumn" : con_eventOrderColumn.getValue(),
+                "orderData" : con_orderData.getValue(),
+                "version" : con_version.getValue(),
+                "selectable" : con_selectable.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-11 (월 View), DataList 의 orderNo Column 에 표시 순서 값 설정\n- 11월 12일 : 가 회의, 나 보고, 다 점검 (하루 일정) + 라 출장 (11일 ~ 13일, 기간 긴 일정)\n- 11월 14일 : 정기 점검 2개 (시작일, 기간, 제목이 같고 색상만 빨강, 파랑)\n- 일정 데이터 조건별 orderNo 값은 결과창의 DataList 출력으로 확인\n- 달력 라이브러리는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n[절차]\n1. 상태 확인 버튼 클릭\n2. selectable 이 true 일때 일정이 없는 11월 20일 클릭 -> 입력창에 제목 입력 후 확인 -> 결과창에 자동 출력\n[확인] 결과창의 날짜별 일정 표시 순서(위에서 아래), 추가한 일정의 orderNo 값"', '', 'label1');
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    // 일정 DataList 생성 (createBasic 계열은 dayMaxEvents 와 빈 dataList 를 함께 선언하므로 직접 생성)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + strNameSpace + ' id="dlt_schedule" baseNode="list" repeatNode="map">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="schId" name="ID" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="title" name="제목" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="startDate" name="시작일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="endDate" name="종료일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="theme" name="테마" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="orderNo" name="표시 순서" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '<w2:data use="true"></w2:data>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_schedule.setJSON(scwin.getScheduleData(con_orderData.getValue()));
+
+    let properties = {
+        version : con_version.getValue(),
+        eventOrderColumn : con_eventOrderColumn.getValue(),
+        selectable : con_selectable.getText(),
+        dataList : "data:dlt_schedule",
+        idColumn : "schId",
+        titleColumn : "title",
+        startColumn : "startDate",
+        endColumn : "endDate",
+        themeColumn : "theme",
+        defaultDate : "20251111"
+    };
+    let cList = $c.gcm.createCList(properties);
+    let eList = $c.gcm.createEList(["onaddschedule"]);
+
+    // 같은 날짜의 일정이 "+n 개" 로 숨지 않도록 eventLimit="false", dayMaxEvents="false" 로 모든 일정 표시
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' ' + eList + ' id="" style="width:700px; height:700px;" eventLimit="false" dayMaxEvents="false">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+};
+
+
+
+// 일정 데이터 : cType 에 따른 orderNo 값 설정 (empty 면 일정 없음)
+scwin.getScheduleData = function (cType) {
+    if (cType === "empty") {
+        return [];
+    }
+    let arrOrder = scwin.oOrderData[cType];
+    let cRed = JSON.stringify({ "class" : "order_red", "color" : "#E53935" });
+    let cBlue = JSON.stringify({ "class" : "order_blue", "color" : "#1E88E5" });
+    return [
+        { "schId" : "sch_01", "title" : "가 회의", "startDate" : "20251112", "endDate" : "20251112", "theme" : "", "orderNo" : arrOrder[0] },
+        { "schId" : "sch_02", "title" : "나 보고", "startDate" : "20251112", "endDate" : "20251112", "theme" : "", "orderNo" : arrOrder[1] },
+        { "schId" : "sch_03", "title" : "다 점검", "startDate" : "20251112", "endDate" : "20251112", "theme" : "", "orderNo" : arrOrder[2] },
+        { "schId" : "sch_04", "title" : "라 출장", "startDate" : "20251111", "endDate" : "20251114", "theme" : "", "orderNo" : arrOrder[3] },
+        { "schId" : "sch_05", "title" : "정기 점검", "startDate" : "20251114", "endDate" : "20251114", "theme" : cRed, "orderNo" : arrOrder[4] },
+        { "schId" : "sch_06", "title" : "정기 점검", "startDate" : "20251114", "endDate" : "20251114", "theme" : cBlue, "orderNo" : arrOrder[5] }
+    ];
+};
+
+
+
+// 상태 확인 : DataList orderNo 값, 날짜별 일정 표시 순서 - validation 1~5 판정 출력
+scwin.btn_checkStatus_onclick = function () {
+    let oReturn = wf_body_bottom.getObj("scwin");
+    let arrRow = dlt_schedule.getAllJSON().map(function (oRow) {
+        return oRow.title + scwin.getColorName(oRow.theme) + "=" + oRow.orderNo;
+    });
+    oReturn.setReturnValue("DataList orderNo : " + (arrRow.length ? arrRow.join(", ") : "일정 없음"));
+    ["2025-11-12", "2025-11-14"].forEach(function (cDate) {
+        oReturn.setReturnValue(cDate + " 표시 순서 : " + scwin.getCellOrder(cDate));
+    });
+};
+
+
+
+// 마우스로 일정 추가 : 추가된 Row 의 orderNo 값 - validation 6, 7 판정 출력
+scwin.target1_onaddschedule = function (scheduleInfo) {
+    let oNew = scheduleInfo.newObj || {};
+    let nNew = dlt_schedule.getRowCount() - 1;
+    let cPrev = nNew > 0 ? dlt_schedule.getCellData(nNew - 1, "orderNo") : "Row 없음";
+    wf_body_bottom.getObj("scwin").setReturnValue("▶ onaddschedule : " + oNew.title + " / 추가된 Row orderNo : " + dlt_schedule.getCellData(nNew, "orderNo") + " (추가 전 마지막 Row orderNo : " + cPrev + ")");
+};
+
+
+
+// theme 값에 따른 색상 이름 (정기 점검 구분용)
+scwin.getColorName = function (cTheme) {
+    if (!cTheme) {
+        return "";
+    }
+    return cTheme.indexOf("order_red") > -1 ? "(빨강)" : "(파랑)";
+};
+
+
+
+// 날짜 칸에 걸쳐 보이는 일정을 위에서 아래 순서로 나열
+scwin.getCellOrder = function (cDate) {
+    // 날짜 칸 (3.6 은 배경 칸 td.fc-day, 6.1.11 은 td.fc-daygrid-day, 7 은 div.fc-daygrid-day)
+    let elCell = target1.render.querySelector(".fc-day[data-date='" + cDate + "']");
+    if (!elCell) {
+        return "달력 없음";
+    }
+    let oCell = elCell.getBoundingClientRect();
+    let arrEvent = Array.from(target1.render.querySelectorAll(scwin.gVar.cEventSelector)).filter(function (el) {
+        let oRect = el.getBoundingClientRect();
+        let nY = oRect.top + oRect.height / 2;
+        let bVisible = oRect.width > 0 && oRect.height > 0 && getComputedStyle(el).visibility !== "hidden";
+        // 가로로 칸과 겹치고, 세로 중심이 칸 안에 있는 일정 (여러 날 일정 포함)
+        return bVisible && oRect.left < oCell.right - 1 && oRect.right > oCell.left + 1 && nY >= oCell.top && nY <= oCell.bottom;
+    });
+    arrEvent.sort(function (elA, elB) {
+        return elA.getBoundingClientRect().top - elB.getBoundingClientRect().top;
+    });
+    if (arrEvent.length === 0) {
+        return "없음";
+    }
+    return arrEvent.map(function (el) {
+        let cColor = "";
+        if (el.closest(".order_red") || el.querySelector(".order_red") || el.classList.contains("order_red")) {
+            cColor = "(빨강)";
+        } else if (el.closest(".order_blue") || el.querySelector(".order_blue") || el.classList.contains("order_blue")) {
+            cColor = "(파랑)";
+        }
+        let elTitle = el.querySelector(".fc-title, .fc-event-title") || el;
+        return elTitle.textContent.trim() + cColor;
+    }).join(", ");
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="eventOrderColumn" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_eventOrderColumn" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[orderNo]]></xf:label>
+												<xf:value><![CDATA[orderNo]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[noColumn (없는 Column)]]></xf:label>
+												<xf:value><![CDATA[noColumn]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="version" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_version" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[3.6]]></xf:label>
+												<xf:value><![CDATA[3.6]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[6.1.11]]></xf:label>
+												<xf:value><![CDATA[6.1.11]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[7]]></xf:label>
+												<xf:value><![CDATA[7]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="일정 데이터" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_orderData" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[숫자만]]></xf:label>
+												<xf:value><![CDATA[number]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[0 포함]]></xf:label>
+												<xf:value><![CDATA[zero]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[문자 포함]]></xf:label>
+												<xf:value><![CDATA[text]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[일정 없음]]></xf:label>
+												<xf:value><![CDATA[empty]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="selectable" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_selectable" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="" nodeSet="data:gdl_boolean" label="label" value="value">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_checkStatus_onclick" id="btn_checkStatus" label="상태 확인" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>
