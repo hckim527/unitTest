@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] getView" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// _1 : 반환 객체의 구성과 version 별 View 이름·날짜 객체 타입, 렌더링 전 실행 (version x 처음 View, 헤더 View 버튼으로 View 변경)
+// _2 : version 별 intervalStart, intervalEnd Date 객체의 시간대 기준 (version 6.1.11, 7 x timeZone x View)
+scwin.tData = {
+    "description" : "[scheduleCalendar > M > getView]<br/>컴포넌트에 현재 표시된 View 의 정보를 반환합니다.",
+    "validation" : [
+        "컴포넌트에 현재 표시된 View 의 정보를 객체로 반환합니다.",
+        "version='6.1.11','7' 인 경우 View 가 렌더링되기 전에 메소드를 실행하면 빈 객체({})를 반환합니다.",
+        "result.name 은 컴포넌트에 현재 표시된 View 의 이름을 갖습니다.",
+        "result.name 은 version='6.1.11','7' 이면 'dayGridMonth','dayGridWeek','dayGridDay','timeGridWeek','timeGridDay','listMonth','listWeek','listDay' 값을 갖습니다.",
+        "result.name 은 version='2.3','3.6' 이면 'month','basicWeek','basicDay','agendaWeek','agendaDay' 값을 갖습니다.",
+        "result.type 은 name 속성과 같은 값을 갖습니다.",
+        "result.title 은 View 에 표시된 기간을 나타내는 타이틀의 값을 갖습니다.",
+        "result.intervalStart 는 현재 View 에 표시된 기간의 시작 날짜를 갖습니다.",
+        "result.intervalStart 는 version='6.1.11','7' 인 경우 Date 객체, version='2.3','3.6' 인 경우 moment 객체입니다.",
+        "월 단위 View 의 result.intervalStart 는 해당 월의 1일을 가지며, View 에 함께 표시된 이전 달의 날짜는 기간에 포함되지 않습니다.",
+        "result.intervalEnd 는 현재 View 에 표시된 기간의 마지막 날짜의 다음 날짜를 갖습니다.",
+        "result.intervalEnd 는 version='6.1.11','7' 인 경우 Date 객체, version='2.3','3.6' 인 경우 moment 객체입니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                         // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_M_getView_1", // 페이지 재로드 시 조건 전달용 키
+    // View 조건별 View 이름 (version 2.3, 3.6 은 defaultView, 6.1.11, 7 은 initialView 속성 / 2.3, 3.6 은 list View 없음)
+    "objViewName" : {
+        "old" : { "month" : "month", "week" : "basicWeek", "day" : "basicDay", "timeWeek" : "agendaWeek", "timeDay" : "agendaDay" },
+        "new" : { "month" : "dayGridMonth", "week" : "dayGridWeek", "day" : "dayGridDay", "timeWeek" : "timeGridWeek", "timeDay" : "timeGridDay",
+                  "listMonth" : "listMonth", "listWeek" : "listWeek", "listDay" : "listDay" }
+    }
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : version 7 / 처음 View 월
+    con_version.setValue("7");
+    con_view.setValue("month");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_version.setValue(objSaved.version);
+            con_view.setValue(objSaved.view);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "version" : con_version.getValue(),
+                "view" : con_view.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-11, timeZone 미설정\n- 헤더 오른쪽에 모든 View 버튼 표시 (version 2.3, 3.6 : 월, 주, 일, 시간대 주, 시간대 일 / 6.1.11, 7 : 월, 주, 일, 시간대 주, 시간대 일, 월 목록, 주 목록, 일 목록 순서)\n- version 2.3, 3.6 은 list View 가 없어 목록 조건 선택 시 처음 View 를 설정하지 않음\n- 달력 라이브러리는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n[절차]\n1. version 6.1.11, 7 은 생성 직후 결과창 확인 (View 렌더링 전 실행 결과)\n2. getView 버튼 클릭\n3. 헤더의 View 버튼 클릭 -> getView 버튼 클릭\n[확인] 반환 객체의 Key, name, type, title, 날짜 객체 종류와 날짜, View 에 표시된 날짜"', '', 'label1');
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    let cVersion = con_version.getValue();
+    let bOld = (cVersion === "2.3" || cVersion === "3.6");
+    let cViewName = scwin.gVar.objViewName[bOld ? "old" : "new"][con_view.getValue()] || "";
+    let properties = {
+        version : cVersion
+    };
+    if (bOld) {
+        properties.defaultView = cViewName;
+        properties.viewIcon = "month,basicWeek,basicDay,agendaWeek,agendaDay";
+    } else {
+        properties.initialView = cViewName;
+        properties.headerToolbarEnd = "dayGridMonth,dayGridWeek,dayGridDay,timeGridWeek,timeGridDay,listMonth,listWeek,listDay";
+    }
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' id="" defaultDate="20251111" style="width:760px; height:380px;">';
+    strTarget += '</w2:scheduleCalendar>';
+    // 컴포넌트 객체가 만들어진 직후(View 렌더링 전) 실행 결과 - validation 2 판정 출력
+    let fnBeforeRender = function () {
+        let oComp = $p.getComponentById("target1");
+        if (!oComp) {
+            setTimeout(fnBeforeRender, 0);
+            return;
+        }
+        let oView = oComp.getView();
+        wf_body_bottom.getObj("scwin").setReturnValue("생성 직후 getView() : " + (Object.keys(oView).length === 0 ? "{}" : scwin.getViewInfo(oView)));
+    };
+    let pCreate = $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+    if (!bOld) {
+        fnBeforeRender();
+    }
+    scwin.target1 = await pCreate;
+};
+
+
+
+// getView 실행 - validation 1, 3~12 판정 출력
+scwin.btn_getView_onclick = function () {
+    let oView = target1.getView();
+    let cDates = scwin.getDisplayDates();
+    wf_body_bottom.getObj("scwin").setReturnValue("getView() : " + scwin.getViewInfo(oView) + (cDates !== "" ? " / 표시 날짜 : " + cDates : ""));
+};
+
+
+
+// 반환 객체의 Key 목록, name, type, title, intervalStart, intervalEnd 를 한 줄로 구성
+scwin.getViewInfo = function (oView) {
+    return "Key " + Object.keys(oView).join(",")
+        + " / name : " + oView.name
+        + " / type : " + oView.type
+        + " / title : " + oView.title
+        + " / intervalStart : " + scwin.getDateInfo(oView.intervalStart)
+        + " / intervalEnd : " + scwin.getDateInfo(oView.intervalEnd);
+};
+
+
+
+// 날짜 객체 종류와 날짜 (Date : toISOString, UTC 날짜, 브라우저 시간대 날짜 / moment : toISOString, format 날짜)
+scwin.getDateInfo = function (oDate) {
+    if (oDate instanceof Date) {
+        return "Date " + oDate.toISOString()
+            + " (UTC 날짜 " + scwin.getDateText(oDate.getUTCFullYear(), oDate.getUTCMonth() + 1, oDate.getUTCDate())
+            + ", 브라우저 시간대 날짜 " + scwin.getDateText(oDate.getFullYear(), oDate.getMonth() + 1, oDate.getDate()) + ")";
+    }
+    if (oDate && oDate._isAMomentObject) {
+        return "moment " + oDate.toISOString() + " (format 날짜 " + oDate.format("YYYY-MM-DD") + ")";
+    }
+    return String(oDate);
+};
+
+
+
+// yyyy-MM-dd 형식 문자열
+scwin.getDateText = function (nYear, nMonth, nDate) {
+    return nYear + "-" + (nMonth < 10 ? "0" : "") + nMonth + "-" + (nDate < 10 ? "0" : "") + nDate;
+};
+
+
+
+// View 에 표시된 날짜 칸의 날짜 (data-date 속성의 첫 날짜 ~ 마지막 날짜, 날짜 칸이 없으면 빈 문자열)
+scwin.getDisplayDates = function () {
+    let arrDate = [];
+    target1.render.querySelectorAll("[data-date]").forEach(function (el) {
+        let cDate = el.getAttribute("data-date").substring(0, 10);
+        if (arrDate.indexOf(cDate) < 0) {
+            arrDate.push(cDate);
+        }
+    });
+    arrDate.sort();
+    if (arrDate.length === 0) {
+        return "";
+    }
+    return arrDate.length === 1 ? arrDate[0] : arrDate[0] + " ~ " + arrDate[arrDate.length - 1];
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="version" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_version" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[2.3]]></xf:label>
+												<xf:value><![CDATA[2.3]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[3.6]]></xf:label>
+												<xf:value><![CDATA[3.6]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[6.1.11]]></xf:label>
+												<xf:value><![CDATA[6.1.11]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[7]]></xf:label>
+												<xf:value><![CDATA[7]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="처음 View" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_view" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[월 (month / dayGridMonth)]]></xf:label>
+												<xf:value><![CDATA[month]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[주 (basicWeek / dayGridWeek)]]></xf:label>
+												<xf:value><![CDATA[week]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[일 (basicDay / dayGridDay)]]></xf:label>
+												<xf:value><![CDATA[day]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[시간대 주 (agendaWeek / timeGridWeek)]]></xf:label>
+												<xf:value><![CDATA[timeWeek]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[시간대 일 (agendaDay / timeGridDay)]]></xf:label>
+												<xf:value><![CDATA[timeDay]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[월 목록 (listMonth)]]></xf:label>
+												<xf:value><![CDATA[listMonth]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[주 목록 (listWeek)]]></xf:label>
+												<xf:value><![CDATA[listWeek]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[일 목록 (listDay)]]></xf:label>
+												<xf:value><![CDATA[listDay]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getView_onclick" id="btn_getView" label="getView" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

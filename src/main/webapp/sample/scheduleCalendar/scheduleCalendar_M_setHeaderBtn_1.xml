@@ -1,0 +1,378 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] setHeaderBtn" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<style><![CDATA[
+/* 공통 CSS(base.css)가 오늘 버튼을 숨기므로 테스트 대상 달력에서만 다시 표시 */
+#mf_target1 .fc-today-button { display: inline-block !important; }
+]]></style>
+		<script lazy="false" type="text/javascript"><![CDATA[// https://inswave01.atlassian.net/browse/WAEA-1724
+
+
+
+// 테스트 설명, 유효성 값 설정
+// _1 : options 파라미터별 동작, useHeaderToolbar, 영역 공간 유지 담당 (version x useHeaderToolbar 12 조합 x options 7종)
+// _2 : version='2.3','3.6' 초기 속성(headerLeftBtn, headerRightBtn, headerTitle) 표시 상태 변경 담당
+// _3 : version='6.1.11','7' 툴바 속성(headerToolbarStart, headerToolbarCenter, headerToolbarEnd) 영역 담당
+scwin.tData = {
+    "description" : "[scheduleCalendar > M > setHeaderBtn]<br/>컴포넌트 헤더의 왼쪽/가운데/오른쪽 영역에 버튼을 표시할지 설정합니다.",
+    "validation" : [
+        "options(필수) 파라미터로 컴포넌트 헤더의 영역별 표시 여부를 객체로 설정합니다.",
+        "options.headerLeftBtn(선택) 파라미터 true 설정 시, 헤더 왼쪽 영역에 버튼을 표시하고 버튼을 클릭할 수 있게 합니다.",
+        "options.headerLeftBtn(선택) 파라미터 false 설정 시, 헤더 왼쪽 영역이 투명하게 처리되어 보이지 않으며 버튼은 비활성화(disabled)되어 클릭할 수 없습니다.",
+        "options.headerLeftBtn(선택) 파라미터를 설정하지 않으면 헤더 왼쪽 영역의 표시 상태가 유지됩니다.",
+        "options.headerRightBtn(선택) 파라미터 true 설정 시, 헤더 오른쪽 영역에 버튼을 표시하고 버튼을 클릭할 수 있게 합니다.",
+        "options.headerRightBtn(선택) 파라미터 false 설정 시, 헤더 오른쪽 영역이 투명하게 처리되어 보이지 않으며 버튼은 비활성화(disabled)되어 클릭할 수 없습니다.",
+        "options.headerRightBtn(선택) 파라미터를 설정하지 않으면 헤더 오른쪽 영역의 표시 상태가 유지됩니다.",
+        "options.headerTitle(선택) 파라미터 true 설정 시, 가운데 영역에 타이틀을 표시합니다.",
+        "options.headerTitle(선택) 파라미터 false 설정 시, 가운데 영역이 투명하게 처리되어 보이지 않습니다.",
+        "options.headerTitle(선택) 파라미터를 설정하지 않으면 헤더 가운데 영역의 표시 상태가 유지됩니다.",
+        "useHeaderToolbar='false' 이면 헤더가 표시되지 않으므로 setHeaderBtn() 메소드는 동작하지 않습니다.",
+        "영역을 숨겨도 영역이 차지하는 공간은 유지되므로 헤더의 배치는 바뀌지 않습니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                                // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_M_setHeaderBtn_1", // 페이지 재로드 시 조건 전달용 키
+    "arrButton" : ["prev", "next", "today", "month", "agendaWeek", "agendaDay", "basicWeek", "basicDay", "dayGridMonth", "dayGridWeek", "dayGridDay", "timeGridWeek", "timeGridDay"] // 헤더 버튼 이름
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : version 3.6 / useHeaderToolbar 미설정, par 기본값 : 첫번째 options
+    con_version.setValue("3.6");
+    con_useHeaderToolbar.setValue("1");
+    par_options.setSelectedIndex(0);
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_version.setValue(objSaved.version);
+            con_useHeaderToolbar.setValue(objSaved.useHeaderToolbar);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "version" : con_version.getValue(),
+                "useHeaderToolbar" : con_useHeaderToolbar.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-11, 헤더 관련 속성은 기본값\n- 오늘 버튼은 공통 CSS 에서 숨김 처리되므로 이 샘플에서 다시 표시\n- 달력 라이브러리는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n[절차]\n1. options 선택 -> setHeaderBtn 버튼 클릭 (options 를 바꿔 가며 이어서 실행)\n2. 왼쪽 영역 이전/다음 버튼, 오른쪽 영역 View 버튼 클릭 (오늘 버튼은 마지막에 클릭)\n[확인]\n- 영역별 투명도, 가운데 영역 타이틀, 비활성 버튼, 영역 위치와 너비 변경 여부\n- 버튼 클릭 후 타이틀과 View (비활성 버튼은 클릭해도 출력 없음)"', '', 'label1');
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    let properties = {
+        version : con_version.getValue(),
+        useHeaderToolbar : con_useHeaderToolbar.getText(),
+        defaultDate : "20251111"
+    };
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' id="" style="width:700px; height:450px;">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+
+    // 달력 렌더링(날짜 칸 생성) 대기 후 헤더 상태 출력, 헤더 버튼 클릭 결과 출력 등록
+    await scwin.waitFor(function () {
+        return typeof target1 !== 'undefined' && !!target1.render.querySelector("[data-date]");
+    }, 5000);
+    await new Promise(function (resolve) {
+        setTimeout(resolve, 500);
+    });
+    wf_body_bottom.getObj("scwin").setReturnValue("생성 직후 -> " + scwin.getHeaderInfo());
+    target1.render.addEventListener("click", scwin.toolbar_click, true);
+};
+
+
+
+// setHeaderBtn() 실행 후 영역별 상태와 영역 위치/너비 변경 여부 출력 - validation 1~12 판정 출력
+scwin.btn_setHeaderBtn_onclick = function (e) {
+    let cOptions = par_options.getValue();
+    let arrBefore = scwin.getAreaRect();
+    target1.setHeaderBtn(JSON.parse(cOptions));
+    setTimeout(function () {
+        let arrAfter = scwin.getAreaRect();
+        let cResult = scwin.getHeaderInfo();
+        if (arrBefore.length > 0) {
+            cResult += " / 영역 위치·너비 변경 : " + (JSON.stringify(arrBefore) === JSON.stringify(arrAfter) ? "없음" : "있음");
+        }
+        wf_body_bottom.getObj("scwin").setReturnValue("setHeaderBtn(" + par_options.getText() + ") -> " + cResult);
+    }, 300);
+};
+
+
+
+// 헤더 버튼 클릭 후 타이틀(표시 기간), View 출력 (today 는 실행일에 따라 기간이 달라지므로 오늘 날짜 포함 여부 출력)
+// 비활성화된 버튼은 클릭 이벤트가 발생하지 않아 출력 없음 - validation 2, 3, 5, 6 판정 출력
+scwin.toolbar_click = function (e) {
+    let elButton = e.target.closest("button");
+    if (!elButton) {
+        return;
+    }
+    let cName = scwin.getButtonName(elButton);
+    if (scwin.gVar.arrButton.indexOf(cName) < 0) {
+        return;
+    }
+    setTimeout(function () {
+        let oView = target1.getView();
+        let cResult = (cName === "today") ? "오늘 날짜 포함 여부 : " + (target1.render.querySelector(".fc-today, .fc-day-today") ? "있음" : "없음") : "타이틀 : " + oView.title;
+        wf_body_bottom.getObj("scwin").setReturnValue(cName + " 클릭 -> " + cResult + " / View : " + oView.name);
+    }, 100);
+};
+
+
+
+// 헤더 영역 요소 [왼쪽, 가운데, 오른쪽] (version 2.3, 3.6 은 .fc-left, .fc-center, .fc-right, version 6.1.11, 7 은 헤더의 .fc-toolbar-chunk 1~3번째)
+scwin.getAreaElements = function () {
+    let elHeader = target1.render.querySelector(".fc-header-toolbar") || target1.render.querySelector(".fc-toolbar:not(.fc-footer-toolbar)");
+    if (!elHeader) {
+        return [];
+    }
+    let elLeft = elHeader.querySelector(":scope > .fc-left");
+    if (elLeft) {
+        return [elLeft, elHeader.querySelector(":scope > .fc-center"), elHeader.querySelector(":scope > .fc-right")];
+    }
+    return Array.from(elHeader.querySelectorAll(":scope > .fc-toolbar-chunk")).slice(0, 3);
+};
+
+
+
+// 영역별 위치/너비 (영역 위치·너비 변경 여부 비교용)
+scwin.getAreaRect = function () {
+    return scwin.getAreaElements().map(function (el) {
+        let oRect = el.getBoundingClientRect();
+        return [Math.round(oRect.left), Math.round(oRect.top), Math.round(oRect.width), Math.round(oRect.height)];
+    });
+};
+
+
+
+// 영역별 투명도, 타이틀(가운데 영역), 비활성 버튼(왼쪽/오른쪽 영역)
+scwin.getHeaderInfo = function () {
+    let arrArea = scwin.getAreaElements();
+    if (arrArea.length === 0) {
+        return "헤더 : 없음";
+    }
+    let arrName = ["왼쪽", "가운데", "오른쪽"];
+    return arrArea.map(function (el, i) {
+        let cInfo = arrName[i] + " 영역 : 투명도 " + getComputedStyle(el).opacity;
+        let elTitle = el.querySelector(".fc-toolbar-title, h2");
+        if (elTitle) {
+            cInfo += ", 타이틀 " + (elTitle.textContent.trim() || "(빈값)");
+        }
+        let arrButton = Array.from(el.querySelectorAll("button"));
+        if (arrButton.length > 0) {
+            let arrDisabled = arrButton.filter(function (elButton) {
+                return elButton.disabled;
+            }).map(scwin.getButtonName);
+            cInfo += ", 비활성 버튼 " + (arrDisabled.length > 0 ? arrDisabled.join(",") : "없음");
+        }
+        return cInfo;
+    }).join(" / ");
+};
+
+
+
+// 버튼 이름 (버튼 class fc-{버튼 이름}-button)
+scwin.getButtonName = function (el) {
+    let arrMatch = (el.className || "").match(/fc-(\S+)-button/);
+    return arrMatch ? arrMatch[1] : el.textContent.trim();
+};
+
+
+
+// 조건 충족까지 대기 (최대 nTimeout ms)
+scwin.waitFor = async function (fnCheck, nTimeout) {
+    let nStart = Date.now();
+    while (Date.now() - nStart < nTimeout) {
+        try {
+            if (fnCheck()) {
+                return true;
+            }
+        } catch (e) {
+        }
+        await new Promise(function (resolve) {
+            setTimeout(resolve, 50);
+        });
+    }
+    return false;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="version" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_version" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[2.3]]></xf:label>
+												<xf:value><![CDATA[2.3]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[3.6]]></xf:label>
+												<xf:value><![CDATA[3.6]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[6.1.11]]></xf:label>
+												<xf:value><![CDATA[6.1.11]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[7]]></xf:label>
+												<xf:value><![CDATA[7]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="useHeaderToolbar" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_useHeaderToolbar" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="options" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="par_options" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[{ headerLeftBtn : false, headerTitle : false }]]></xf:label>
+												<xf:value><![CDATA[{"headerLeftBtn":false,"headerTitle":false}]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[{ headerLeftBtn : true }]]></xf:label>
+												<xf:value><![CDATA[{"headerLeftBtn":true}]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[{ headerRightBtn : false }]]></xf:label>
+												<xf:value><![CDATA[{"headerRightBtn":false}]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[{ headerRightBtn : true }]]></xf:label>
+												<xf:value><![CDATA[{"headerRightBtn":true}]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[{ headerTitle : true }]]></xf:label>
+												<xf:value><![CDATA[{"headerTitle":true}]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[{ headerLeftBtn : false, headerRightBtn : false, headerTitle : false }]]></xf:label>
+												<xf:value><![CDATA[{"headerLeftBtn":false,"headerRightBtn":false,"headerTitle":false}]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[{ headerLeftBtn : true, headerRightBtn : true, headerTitle : true }]]></xf:label>
+												<xf:value><![CDATA[{"headerLeftBtn":true,"headerRightBtn":true,"headerTitle":true}]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_setHeaderBtn_onclick" id="btn_setHeaderBtn" label="setHeaderBtn" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

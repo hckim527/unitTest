@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] endColumn" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// 담당 : includeScheduleEnd·nextDayThreshold 에 따른 표시 종료일, editable 이동·기간 변경, selectable 추가 (dataList·미설정·ioFormat 은 _1)
+scwin.tData = {
+    "description" : "[scheduleCalendar > P > endColumn]<br/>일정의 종료일 정보를 갖는 DataList Column 의 ID 를 설정합니다.",
+    "validation" : [
+        "Column 값에 날짜정보만 있다면 includeScheduleEnd 속성에 따라 일정에 표시되는 종료일이 달라집니다.",
+        "Column 값에 시간이 포함된 경우 nextDayThreshold 속성에 따라 일정에 표시되는 종료일이 달라집니다.",
+        "editable='true' 일때 일정을 이동하거나 기간을 변경하면 Column 값은 변경한 날짜 수만큼 변경됩니다.",
+        "종료일은 일 단위로만 변경되며 시간 정보는 변경되지 않습니다.",
+        "selectable='true' 일때 마우스로 추가한 일정의 종료일은 dateFormat 속성의 형식으로 Column 에 저장됩니다.",
+        "날짜 단위로 선택한 경우 includeScheduleEnd 속성에 관계없이 선택한 마지막 날짜의 다음 날짜가 저장됩니다."
+    ]
+}
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : includeScheduleEnd 미설정 / nextDayThreshold 미설정 / dateFormat 미설정
+    con_includeScheduleEnd.setValue("1");
+    con_nextDayThreshold.setValue("");
+    con_dateFormat.setValue("");
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+// version 은 7 로 고정 (가이드에 version 기재가 없는 속성은 최신 버전으로 확인)
+scwin.comp_init = async function () {
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-11, editable, selectable 은 true 고정, ioFormat 은 yyyyMMdd\n- 워크숍 : 11월 11일 ~ 종료일 11월 13일 (날짜만)\n- 출장 : 11월 18일 09시 ~ 종료일 11월 19일 09시 30분 (시간 포함)\n[절차]\n1. 생성 직후 결과창 확인\n2. 워크숍 일정을 11월 14일로 드래그 이동\n3. 출장 일정의 오른쪽 끝을 11월 21일까지 드래그\n4. 11월 4일부터 5일까지 드래그 -> 입력창에 제목 입력\n[확인] 결과창의 표시 기간(첫 날짜 칸 ~ 마지막 날짜 칸)과 종료일 Column(endDate) 값"', '', 'label1');
+
+    // 기존 target / DataList 정리
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+    if (typeof dlt_schedule !== 'undefined') {
+        $p.data.remove("dlt_schedule");
+    }
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    // 일정 DataList 생성 : 날짜만 있는 일정 1개, 시간 포함 일정 1개 (종료 09:30:00)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + strNameSpace + ' id="dlt_schedule" baseNode="list" repeatNode="map">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="schId" name="ID" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="title" name="제목" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="startDate" name="시작일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="endDate" name="종료일" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '<w2:data use="true"></w2:data>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_schedule.setJSON([
+        { "schId" : "sch_01", "title" : "워크숍", "startDate" : "20251111", "endDate" : "20251113" },
+        { "schId" : "sch_02", "title" : "출장", "startDate" : "20251118090000", "endDate" : "20251119093000" }
+    ]);
+
+    let properties = {
+        includeScheduleEnd : con_includeScheduleEnd.getText(),
+        nextDayThreshold : con_nextDayThreshold.getValue(),
+        dateFormat : con_dateFormat.getValue(),
+        editable : "true",
+        selectable : "true",
+        dataList : "data:dlt_schedule",
+        idColumn : "schId",
+        titleColumn : "title",
+        startColumn : "startDate",
+        endColumn : "endDate"
+    };
+    let cList = $c.gcm.createCList(properties);
+    let eList = $c.gcm.createEList(["onmoveschedule", "onaddschedule"]);
+
+    // createBasicScheduleCalendar 는 dataList, endColumn 등을 빈값으로 함께 선언하므로 직접 생성
+    // 같은 날짜의 일정이 "+n 개" 로 숨지 않도록 dayMaxEvents="false" 로 모든 일정 표시
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' ' + eList + ' id="" style="width:600px; height:500px;" version="7" dayMaxEvents="false" defaultDate="20251111">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+
+    // 달력 View 렌더링 대기
+    await scwin.waitFor(function () {
+        return target1.render.querySelector("[role=cell][data-date]") !== null;
+    }, 5000);
+    await new Promise(function (resolve) {
+        setTimeout(resolve, 500);
+    });
+
+    // 생성 직후 일정별 표시 기간과 종료일 Column 값 - validation 1, 2 판정 출력
+    let arrEnd = dlt_schedule.getAllJSON().map(function (row) {
+        return row.title + " = " + row.endDate;
+    });
+    wf_body_bottom.getObj("scwin").setReturnValue("표시 기간 : " + scwin.getDisplayRange() + " / endDate : " + arrEnd.join(", "));
+};
+
+
+
+// 일정 이동·기간 변경 이벤트 : 종료일 Column 값 변화와 표시 기간 - validation 3, 4 판정 출력
+scwin.target1_onmoveschedule = function (scheduleInfo) {
+    let oOld = scheduleInfo.oldObj || {};
+    let oNew = scheduleInfo.newObj || {};
+    setTimeout(function () {
+        wf_body_bottom.getObj("scwin").setReturnValue("onmoveschedule : " + oNew.title + ", startDate = " + oOld.startDate + " -> " + oNew.startDate + ", endDate = " + oOld.endDate + " -> " + oNew.endDate + " / 표시 기간 : " + scwin.getDisplayRange(oNew.title));
+    }, 100);
+};
+
+
+
+// 일정 추가 이벤트 (마우스로 추가) : 저장된 종료일 Column 값과 표시 기간 - validation 5, 6 판정 출력
+scwin.target1_onaddschedule = function (scheduleInfo) {
+    let oNew = scheduleInfo.newObj || {};
+    setTimeout(function () {
+        wf_body_bottom.getObj("scwin").setReturnValue("onaddschedule : " + oNew.title + ", startDate = " + oNew.startDate + ", endDate = " + oNew.endDate + " / 표시 기간 : " + scwin.getDisplayRange(oNew.title));
+    }, 100);
+};
+
+
+
+// 화면에 표시된 일정 기간 : 일정 막대가 걸친 날짜 칸의 첫 날짜 ~ 마지막 날짜 (cTitle 을 주면 해당 일정만)
+// version 7 은 class 명이 난독화되어 있어 role 속성으로 찾음 (일정 : [role=listitem] 안의 [role=button], 주 : [role=row], 날짜 칸 : [role=cell][data-date])
+// 일정 제목은 일정 요소의 마지막 텍스트 (시간 포함 일정은 앞에 시각 텍스트가 있음)
+scwin.getDisplayRange = function (cTitle) {
+    let objDate = {};
+    let arrTitle = [];
+    Array.from(target1.render.querySelectorAll("[role=listitem] [role=button]")).forEach(function (el) {
+        let arrText = Array.from(el.querySelectorAll("*")).filter(function (elText) {
+            return elText.childElementCount === 0 && elText.textContent.trim() !== "";
+        });
+        let cName = arrText.length > 0 ? arrText[arrText.length - 1].textContent.trim() : el.textContent.trim();
+        let elRow = el.closest("[role=row]");
+        if (!elRow || (cTitle !== undefined && cName !== cTitle)) {
+            return;
+        }
+        let oRect = el.getBoundingClientRect();
+        Array.from(elRow.querySelectorAll("[role=cell][data-date]")).forEach(function (elDay) {
+            let oDay = elDay.getBoundingClientRect();
+            let nCenter = oDay.left + oDay.width / 2;
+            if (nCenter > oRect.left && nCenter < oRect.right) {
+                if (!objDate[cName]) {
+                    objDate[cName] = [];
+                    arrTitle.push(cName);
+                }
+                objDate[cName].push(elDay.getAttribute("data-date"));
+            }
+        });
+    });
+    let arrInfo = arrTitle.map(function (cName) {
+        let arrDate = objDate[cName].sort();
+        let cRange = arrDate[0] + " ~ " + arrDate[arrDate.length - 1];
+        return cTitle !== undefined ? cRange : cName + "(" + cRange + ")";
+    });
+    if (cTitle === undefined) {
+        arrInfo.sort();
+    }
+    return arrInfo.length > 0 ? arrInfo.join(", ") : "없음";
+};
+
+
+
+// 조건 충족까지 대기 (최대 nTimeout ms)
+scwin.waitFor = async function (fnCheck, nTimeout) {
+    let nStart = Date.now();
+    while (Date.now() - nStart < nTimeout) {
+        try {
+            if (fnCheck()) {
+                return true;
+            }
+        } catch (e) {
+        }
+        await new Promise(function (resolve) {
+            setTimeout(resolve, 50);
+        });
+    }
+    return false;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="includeScheduleEnd" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_includeScheduleEnd" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="" nodeSet="data:gdl_boolean" label="label" value="value">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="nextDayThreshold" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_nextDayThreshold" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[09:30:00]]></xf:label>
+												<xf:value><![CDATA[09:30:00]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[09:30:01]]></xf:label>
+												<xf:value><![CDATA[09:30:01]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="dateFormat" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_dateFormat" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[yyyyMMddHHmmss]]></xf:label>
+												<xf:value><![CDATA[yyyyMMddHHmmss]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

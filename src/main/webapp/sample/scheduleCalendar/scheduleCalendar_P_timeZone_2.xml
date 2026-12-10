@@ -1,0 +1,361 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] timeZone" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// https://inswave01.atlassian.net/browse/WAEA-1724
+
+
+
+// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[scheduleCalendar > P > timeZone]<br/>컴포넌트에서 날짜와 시간의 기준으로 사용할 시간대를 설정합니다.",
+    "validation" : [
+        "'local' 설정 시, 웹브라우저의 시간대를 기준으로 합니다.",
+        "'UTC' 설정 시, UTC(협정 세계시)를 기준으로 합니다.",
+        "시간대 이름 설정 시, version='7' 인 경우 'Asia/Seoul', 'America/New_York' 형식의 시간대 이름을 설정합니다.",
+        "속성값을 설정하지 않으면 'local' 이 적용됩니다.",
+        "startColumn, endColumn 속성에 설정한 DataList 의 Column 값은 timeZone 속성값에 따라 변환되지 않고 그대로 달력에 표시됩니다.",
+        "onclick 이벤트의 dateInfo.start, dateInfo.end 이벤트 객체는 timeZone 속성에 설정한 시간대 기준으로 값을 갖는 Date 객체입니다.",
+        "따라서 timeZone 속성 설정 시 Date 객체의 날짜와 시간이 실제 일정의 날짜와 시간과 다를 수 있습니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                                // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_P_timeZone_2"    // 페이지 재로드 시 조건 전달용 키
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : version 7 / timeZone UTC
+    con_version.setValue("7");
+    con_timeZone.setValue("UTC");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_version.setValue(objSaved.version);
+            con_timeZone.setValue(objSaved.timeZone);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "version" : con_version.getValue(),
+                "timeZone" : con_timeZone.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-12, 일정 Column 값 (yyyyMMddHHmmss)\n- 오전 회의 : 20251112090000 ~ 20251112110000\n- 야간 점검 : 20251112233000 ~ 20251112235000\n- 창립 기념일 : 20251114 ~ 20251114 (날짜만)\n- 브라우저 시간대는 Asia/Seoul (UTC+9) 기준으로 결과를 해석\n- 달력 라이브러리는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n[절차]\n1. 생성 직후 결과창의 월 View 표시 일정 확인\n2. 오른쪽 주 버튼 클릭 -> 표시 일정 확인 버튼 클릭\n3. 오전 회의 일정, 창립 기념일 일정, 11월 13일 날짜 칸의 빈 곳을 차례로 클릭\n[확인]\n- 표시 일정의 날짜 칸과 시각이 Column 값과 같은지\n- onclick 의 start, end 를 브라우저 시간대와 timeZone 시간대로 본 날짜와 시각"', '', 'label1');
+
+    // 기존 DataList 정리
+    if (typeof dlt_schedule !== 'undefined') {
+        $p.data.remove("dlt_schedule");
+    }
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    // 일정 DataList 생성 : 시간 포함 일정 2건(23:30 경계 포함), 날짜만 있는 일정 1건
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + strNameSpace + ' id="dlt_schedule" baseNode="list" repeatNode="map">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="schId" name="ID" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="title" name="제목" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="startDate" name="시작일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="endDate" name="종료일" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '<w2:data use="true"></w2:data>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_schedule.setJSON([
+        { "schId" : "sch_01", "title" : "오전 회의", "startDate" : "20251112090000", "endDate" : "20251112110000" },
+        { "schId" : "sch_02", "title" : "야간 점검", "startDate" : "20251112233000", "endDate" : "20251112235000" },
+        { "schId" : "sch_03", "title" : "창립 기념일", "startDate" : "20251114", "endDate" : "20251114" }
+    ]);
+
+    let properties = {
+        version : con_version.getValue(),
+        timeZone : con_timeZone.getValue(),
+        dataList : "data:dlt_schedule",
+        idColumn : "schId",
+        titleColumn : "title",
+        startColumn : "startDate",
+        endColumn : "endDate",
+        defaultDate : "20251112"
+    };
+    let arrSetInfo = ["version=" + properties.version];
+    arrSetInfo.push("timeZone=" + (properties.timeZone !== "" ? properties.timeZone : "미설정"));
+    let cList = $c.gcm.createCList(properties);
+    let eList = $c.gcm.createEList(["onclick"]);
+
+    // createBasicScheduleCalendar 는 dataList, startColumn 등을 빈값으로 함께 선언하므로 직접 생성
+    // 같은 날짜의 일정이 "+n 개" 로 숨지 않도록 dayMaxEvents="false" 로 모든 일정 표시
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' ' + eList + ' id="" style="width:600px; height:500px;" dayMaxEvents="false">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+
+    // 달력 View 렌더링 대기 (version 2.3 은 일정이 표시되지 않으므로 제한 시간까지 대기)
+    await scwin.waitFor(function () {
+        return scwin.getEventElements().length > 0;
+    }, 3000);
+    await new Promise(function (resolve) {
+        setTimeout(resolve, 300);
+    });
+
+    // 처음 렌더링된 월 View 의 표시 일정 - validation 5 판정 출력
+    wf_body_bottom.getObj("scwin").setReturnValue("설정값 : " + arrSetInfo.join(", ") + " -> 표시 일정 : " + scwin.getDisplaySchedule());
+};
+
+
+
+// 표시 일정 확인 : 현재 View 의 표시 일정 - validation 5 판정 출력
+scwin.btn_checkSchedule_onclick = function () {
+    wf_body_bottom.getObj("scwin").setReturnValue("표시 일정 : " + scwin.getDisplaySchedule());
+};
+
+
+
+// onclick : dateInfo.start, dateInfo.end 를 브라우저 시간대와 timeZone 시간대로 표시 - validation 1~4, 6, 7 판정 출력
+scwin.target1_onclick = function (dateInfo) {
+    let cTarget = dateInfo.type === "event" ? "일정(" + dateInfo.title + ")" : "날짜";
+    wf_body_bottom.getObj("scwin").setReturnValue("onclick " + cTarget + " -> start : " + scwin.getDateText(dateInfo.start) + " / end : " + scwin.getDateText(dateInfo.end));
+};
+
+
+
+// Date 객체 값 : ISO 문자열 (브라우저 시간대 날짜 시각, timeZone 시간대 날짜 시각)
+// (timeZone 미설정, local 이면 브라우저 시간대와 같으므로 timeZone 시간대는 표시하지 않음)
+scwin.getDateText = function (oDate) {
+    if (!(oDate instanceof Date) || isNaN(oDate.getTime())) {
+        return String(oDate);
+    }
+    let cTimeZone = target1.options.timeZone || "";
+    let cResult = oDate.toISOString() + " (브라우저 " + scwin.formatDate(oDate, "");
+    if (cTimeZone !== "" && cTimeZone !== "local") {
+        cResult += ", " + cTimeZone + " " + scwin.formatDate(oDate, cTimeZone);
+    }
+    return cResult + ")";
+};
+
+
+
+// Date 를 지정한 시간대의 yyyy-MM-dd HH:mm 문자열로 변환 (cTimeZone 이 빈값이면 브라우저 시간대)
+scwin.formatDate = function (oDate, cTimeZone) {
+    let oOption = { year : "numeric", month : "2-digit", day : "2-digit", hour : "2-digit", minute : "2-digit", hourCycle : "h23" };
+    if (cTimeZone !== "") {
+        oOption.timeZone = cTimeZone;
+    }
+    let oPart = {};
+    try {
+        new Intl.DateTimeFormat("en-US", oOption).formatToParts(oDate).forEach(function (part) {
+            oPart[part.type] = part.value;
+        });
+    } catch (e) {
+        return "시간대 이름 오류";
+    }
+    return oPart.year + "-" + oPart.month + "-" + oPart.day + " " + oPart.hour + ":" + oPart.minute;
+};
+
+
+
+// 화면에 표시된 일정 요소
+// (version 2.3, 3.6, 6.1.11 : .fc-event / version 7 : 일정 목록 항목(role=listitem) 안의 role=button 요소)
+scwin.getEventElements = function () {
+    return Array.from(target1.render.querySelectorAll(".fc-event, [role='listitem'] > [role='button']"));
+};
+
+
+
+// 화면에 표시된 일정 : 제목(날짜 칸 시각)
+// (version 7 은 class 가 난독화되어 있어 일정 안의 텍스트 요소 중 마지막을 제목, 그 앞을 시각으로 읽음)
+scwin.getDisplaySchedule = function () {
+    let arrInfo = [];
+    scwin.getEventElements().forEach(function (el) {
+        let arrText = Array.from(el.querySelectorAll("*")).filter(function (elText) {
+            return elText.children.length === 0 && elText.textContent.trim() !== "";
+        }).map(function (elText) {
+            return elText.textContent.trim();
+        });
+        let elTitle = el.querySelector(".fc-event-title, .fc-title");
+        let elTime = el.querySelector(".fc-event-time, .fc-time");
+        let cTitle = elTitle ? elTitle.textContent.trim() : (arrText.length > 0 ? arrText[arrText.length - 1] : "");
+        let cTime = elTime ? elTime.textContent.trim() : (!elTitle && arrText.length > 1 ? arrText[0] : "");
+        let cInfo = cTitle + "(" + scwin.getEventDate(el);
+        if (cTime !== "") {
+            cInfo += " " + cTime;
+        }
+        arrInfo.push(cInfo + ")");
+    });
+    return arrInfo.length > 0 ? arrInfo.join(", ") : "없음";
+};
+
+
+
+// 일정이 표시된 날짜 칸의 날짜 (yyyy-MM-dd)
+// (version 6.1.11, 7 : 일정을 감싼 날짜 칸의 data-date / version 2.3, 3.6 : 같은 주 행의 배경 날짜 칸 td.fc-day 중 일정 왼쪽 위치와 겹치는 칸의 data-date)
+scwin.getEventDate = function (el) {
+    let elDay = el.closest("[data-date]");
+    if (elDay) {
+        return elDay.getAttribute("data-date");
+    }
+    let elRow = el.closest(".fc-row") || target1.render;
+    let nX = el.getBoundingClientRect().left + 2;
+    let elCell = Array.from(elRow.querySelectorAll("td.fc-day[data-date]")).find(function (elBg) {
+        let oBg = elBg.getBoundingClientRect();
+        return nX >= oBg.left && nX < oBg.right;
+    });
+    return elCell ? elCell.getAttribute("data-date") : "";
+};
+
+
+
+// 조건 충족까지 대기 (최대 nTimeout ms)
+scwin.waitFor = async function (fnCheck, nTimeout) {
+    let nStart = Date.now();
+    while (Date.now() - nStart < nTimeout) {
+        try {
+            if (fnCheck()) {
+                return true;
+            }
+        } catch (e) {
+        }
+        await new Promise(function (resolve) {
+            setTimeout(resolve, 50);
+        });
+    }
+    return false;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="timeZone" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_timeZone" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[local]]></xf:label>
+												<xf:value><![CDATA[local]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[UTC]]></xf:label>
+												<xf:value><![CDATA[UTC]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[Asia/Seoul]]></xf:label>
+												<xf:value><![CDATA[Asia/Seoul]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[America/New_York]]></xf:label>
+												<xf:value><![CDATA[America/New_York]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="version" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_version" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[2.3]]></xf:label>
+												<xf:value><![CDATA[2.3]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[3.6]]></xf:label>
+												<xf:value><![CDATA[3.6]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[6.1.11]]></xf:label>
+												<xf:value><![CDATA[6.1.11]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[7]]></xf:label>
+												<xf:value><![CDATA[7]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_checkSchedule_onclick" id="btn_checkSchedule" label="표시 일정 확인" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

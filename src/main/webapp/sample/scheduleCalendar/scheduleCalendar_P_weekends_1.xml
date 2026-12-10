@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] weekends" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[scheduleCalendar > P > weekends]<br/>각 View 에서 토요일과 일요일을 제외할지 설정합니다.",
+    "validation" : [
+        "각 View 에서 토요일과 일요일을 제외할지 설정합니다.",
+        "true 설정 시, 각 View 에 토요일과 일요일을 표시합니다.",
+        "미설정 시, 각 View 에 토요일과 일요일을 표시합니다.",
+        "false 설정 시, 각 View 에 토요일과 일요일을 제외하고 표시합니다.",
+        "weekends='false' 와 hiddenDays 속성을 함께 설정하면 hiddenDays 속성에 설정한 요일과 토요일, 일요일이 모두 View 에서 제외됩니다."
+    ]
+}
+
+scwin.gVar = {
+    "arrButton" : ["prev", "next"],                     // 클릭 결과를 출력할 헤더 버튼 (View 버튼은 이름으로 판단)
+    "objDayName" : { "sun" : "일", "mon" : "월", "tue" : "화", "wed" : "수", "thu" : "목", "fri" : "금", "sat" : "토" },
+    "objViewName" : { "dayGridMonth" : "월", "dayGridWeek" : "주", "dayGridDay" : "일" }
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : weekends false, hiddenDays 미설정
+    con_weekends.setValue("3");
+    con_hiddenDays.setValue("");
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+// version 은 7 로 고정
+scwin.comp_init = async function () {
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-14 (금요일)\n[절차]\n1. 생성 직후 결과창에서 월 View 의 표시 요일 확인\n2. 헤더 오른쪽 버튼으로 주 View, 일 View 로 바꿔 가며 확인\n3. 일 View 에서 왼쪽 이전/다음 버튼 클릭\n[확인] View 별 표시 요일 (일 View 는 표시 날짜)"', '', 'label1');
+
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    let properties = {
+        version : "7",
+        weekends : con_weekends.getText(),
+        hiddenDays : con_hiddenDays.getValue(),
+        defaultDate : "20251114"
+    };
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' id="" style="width:700px; height:450px;">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+
+    // 달력 렌더링 대기
+    await scwin.waitFor(function () {
+        return typeof target1 !== 'undefined' && scwin.getDayCells().length > 0;
+    }, 3000);
+    await new Promise(function (resolve) {
+        setTimeout(resolve, 500);
+    });
+
+    // validation 1~5 판정 출력 : 월 View 의 표시 요일
+    wf_body_bottom.getObj("scwin").setReturnValue(scwin.getViewInfo());
+
+    target1.render.addEventListener("click", scwin.toolbar_click, true);
+};
+
+
+
+// 헤더 요일 칸
+scwin.getDayCells = function () {
+    return Array.from(target1.render.querySelectorAll(".fc-col-header-cell"));
+};
+
+
+
+// 현재 View 와 표시 요일 (요일은 칸의 요일 class fc-day-sun 등 기준), 일 View 는 표시 날짜 추가
+scwin.getViewInfo = function () {
+    let arrDay = scwin.getDayCells().map(function (el) {
+        let arrMatch = el.className.match(/fc-day-(sun|mon|tue|wed|thu|fri|sat)\b/);
+        return arrMatch ? scwin.gVar.objDayName[arrMatch[1]] : "?";
+    });
+    if (arrDay.length === 0) {
+        return "표시 요일 : 없음";
+    }
+    let oView = target1.getView();
+    let cView = scwin.gVar.objViewName[oView.name] || oView.name;
+    let cResult = "View : " + cView + " / 표시 요일 : " + arrDay.join(",");
+    if (cView === "일") {
+        cResult += " / 날짜 : " + oView.title;
+    }
+    return cResult;
+};
+
+
+
+// 헤더 이전/다음, View 버튼 클릭 후 View 와 표시 요일 출력 - validation 1~5 판정 출력
+scwin.toolbar_click = function (e) {
+    let elButton = e.target.closest("button");
+    if (!elButton) {
+        return;
+    }
+    let cName = scwin.getButtonName(elButton);
+    if (scwin.gVar.arrButton.indexOf(cName) < 0 && !scwin.gVar.objViewName[cName]) {
+        return;
+    }
+    setTimeout(function () {
+        wf_body_bottom.getObj("scwin").setReturnValue(cName + " 클릭 -> " + scwin.getViewInfo());
+    }, 300);
+};
+
+
+
+// 버튼 이름 (버튼 class fc-{버튼 이름}-button)
+scwin.getButtonName = function (el) {
+    let arrMatch = (el.className || "").match(/fc-(\S+)-button/);
+    return arrMatch ? arrMatch[1] : el.textContent.trim();
+};
+
+
+
+// 조건 충족까지 대기 (최대 nTimeout ms)
+scwin.waitFor = async function (fnCheck, nTimeout) {
+    let nStart = Date.now();
+    while (Date.now() - nStart < nTimeout) {
+        if (fnCheck()) {
+            return true;
+        }
+        await new Promise(function (resolve) {
+            setTimeout(resolve, 50);
+        });
+    }
+    return fnCheck();
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="weekends" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_weekends" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="hiddenDays" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_hiddenDays" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[1]]></xf:label>
+												<xf:value><![CDATA[1]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[0,3]]></xf:label>
+												<xf:value><![CDATA[0,3]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[6]]></xf:label>
+												<xf:value><![CDATA[6]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

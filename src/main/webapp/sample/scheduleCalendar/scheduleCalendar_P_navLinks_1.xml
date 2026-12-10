@@ -1,0 +1,350 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] navLinks" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// https://inswave01.atlassian.net/browse/WAEA-1724
+
+
+
+// 테스트 설명, 유효성 값 설정
+// _1 : 동작 version, 날짜·주 번호 링크 렌더링과 클릭 시 이동 View, false/미설정, 주 번호 표시 조건 (navLinks x weekNumbers x version)
+// _2 : 헤더 View 버튼 우선 적용, 헤더 View 버튼이 없을 때 View, onclick 미발생, selectable 일정 미추가 (navLinks="true", weekNumbers="true" 고정)
+scwin.tData = {
+    "description" : "[scheduleCalendar > P > navLinks]<br/>View 의 날짜나 주 번호를 클릭했을때 해당하는 View 로 이동할지 설정합니다.",
+    "validation" : [
+        "version='3.6','6.1.11','7' 인 경우에 동작합니다.",
+        "true 설정 시, View 의 날짜와 주 번호가 링크('a')로 렌더링되어 클릭하면 해당 View 로 이동합니다.",
+        "true 설정 시, 날짜 : 클릭한 날짜를 하루 단위로 표시하는 View 로 이동합니다.",
+        "true 설정 시, 주 번호 : 클릭한 주를 한 주 단위로 표시하는 View 로 이동합니다.",
+        "false 설정 시, View 의 날짜와 주 번호를 클릭해도 View 가 이동하지 않습니다.",
+        "미설정 시, View 의 날짜와 주 번호를 클릭해도 View 가 이동하지 않습니다.",
+        "주 번호는 weekNumbers='true' 인 경우에 표시됩니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                              // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_P_navLinks_1"  // 페이지 재로드 시 조건 전달용 키
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : navLinks true / weekNumbers true / version 6.1.11
+    con_navLinks.setValue("2");
+    con_weekNumbers.setValue("2");
+    con_version.setValue("6.1.11");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_navLinks.setValue(objSaved.navLinks);
+            con_weekNumbers.setValue(objSaved.weekNumbers);
+            con_version.setValue(objSaved.version);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "navLinks" : con_navLinks.getValue(),
+                "weekNumbers" : con_weekNumbers.getValue(),
+                "version" : con_version.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-11, 헤더 View 버튼은 기본값\n- 달력 라이브러리는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n[절차]\n1. 생성 직후 결과창에서 12일 날짜와 그 주의 주 번호 상태 확인\n2. 날짜 숫자 클릭 -> 헤더의 월 View 버튼으로 돌아온 뒤 주 번호 클릭\n[확인] 결과창의 태그, 커서 모양, 클릭 후 View 와 표시 날짜"', '', 'label1');
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    let properties = {
+        version : con_version.getValue(),
+        navLinks : con_navLinks.getText(),
+        weekNumbers : con_weekNumbers.getText()
+    };
+    let arrSetInfo = ["version=" + properties.version];
+    if (properties.navLinks !== "") {
+        arrSetInfo.push("navLinks=" + properties.navLinks);
+    }
+    if (properties.weekNumbers !== "") {
+        arrSetInfo.push("weekNumbers=" + properties.weekNumbers);
+    }
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' id="" defaultDate="20251111" style="width:700px; height:450px;">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+
+    // 달력 렌더링 대기
+    await scwin.waitFor(function () {
+        return typeof target1 !== 'undefined' && target1.render.querySelector("[data-date]") !== null;
+    }, 5000);
+    await new Promise(function (resolve) {
+        setTimeout(resolve, 500);
+    });
+
+    // 생성 직후 12일 날짜와 그 주의 주 번호 상태 - validation 1, 2, 5, 6, 7 판정 출력
+    let elDay = scwin.getDayNumber("2025-11-12");
+    let elWeek = scwin.getWeekNumber(elDay);
+    wf_body_bottom.getObj("scwin").setReturnValue("설정값 : " + arrSetInfo.join(", ")
+        + " -> 날짜 " + (elDay ? elDay.textContent.trim() + " : " + scwin.getElementInfo(elDay) : "12일 : 없음")
+        + " / 주 번호 : " + (elWeek ? elWeek.textContent.trim() + " : " + scwin.getElementInfo(elWeek) : "없음"));
+
+    // 날짜·주 번호 클릭 결과 출력 등록
+    target1.render.addEventListener("click", scwin.number_click, true);
+};
+
+
+
+// 날짜·주 번호 클릭 후 View 와 표시 날짜 - validation 1~7 판정 출력
+scwin.number_click = function (e) {
+    let oClicked = scwin.getClickedNumber(e.target);
+    if (!oClicked) {
+        return;
+    }
+    setTimeout(function () {
+        let oView = target1.getView() || {};
+        wf_body_bottom.getObj("scwin").setReturnValue(oClicked.type + " " + oClicked.text + " 클릭 -> View : " + oView.name + " / 표시 날짜 : " + scwin.getDisplayDates());
+    }, 300);
+};
+
+
+
+// 클릭한 요소가 날짜 숫자 또는 주 번호이면 { type, text } 반환
+// (주 번호 : version 2.3, 3.6 은 .fc-week-number, 6.1.11 은 .fc-daygrid-week-number, 7 은 주 Row(role=row) 의 첫번째 칸)
+// (날짜 : version 2.3, 3.6 은 .fc-day-number, 6.1.11 은 .fc-daygrid-day-number, 7 은 날짜 칸(role=cell, data-date) 안의 날짜 텍스트)
+scwin.getClickedNumber = function (elTarget) {
+    let elWeek = elTarget.closest(".fc-week-number, .fc-daygrid-week-number");
+    if (!elWeek) {
+        let elRow = elTarget.closest("[role=row]");
+        let elFirst = elRow ? elRow.firstElementChild : null;
+        if (elFirst && elFirst.contains(elTarget) && /^주\s?\d+$/.test(elFirst.textContent.trim())) {
+            elWeek = elFirst;
+        }
+    }
+    if (elWeek && /\d/.test(elWeek.textContent)) {
+        return { "type" : "주 번호", "text" : elWeek.textContent.trim() };
+    }
+    let elDay = elTarget.closest(".fc-day-number, .fc-daygrid-day-number");
+    if (!elDay && elTarget.closest("[role=cell][data-date]") && elTarget.childElementCount === 0 && /^\d+일$/.test(elTarget.textContent.trim())) {
+        elDay = elTarget;
+    }
+    if (elDay) {
+        return { "type" : "날짜", "text" : elDay.textContent.trim() };
+    }
+    return null;
+};
+
+
+
+// 날짜 칸의 날짜 숫자 요소 (텍스트가 날짜 숫자인 가장 안쪽 요소)
+scwin.getDayNumber = function (cDate) {
+    let nDay = parseInt(cDate.substring(8), 10);
+    let objReg = new RegExp("^" + nDay + "일?$");
+    return Array.from(target1.render.querySelectorAll(".fc-day-number, .fc-daygrid-day-number, [role=cell][data-date] *")).find(function (el) {
+        let elDate = el.closest("[data-date]");
+        let cElDate = el.getAttribute("data-date") || (elDate ? elDate.getAttribute("data-date") : "");
+        return el.childElementCount === 0 && objReg.test(el.textContent.trim()) && cElDate === cDate;
+    }) || null;
+};
+
+
+
+// elDay 와 같은 줄(주)에 표시된 주 번호 요소
+scwin.getWeekNumber = function (elDay) {
+    if (!elDay) {
+        return null;
+    }
+    let arrWeek = Array.from(target1.render.querySelectorAll(".fc-week-number, .fc-daygrid-week-number, [role=row] > :first-child")).filter(function (el) {
+        return /^(주\s?)?\d+$/.test(el.textContent.trim()) && el.getBoundingClientRect().height > 0;
+    });
+    let nTop = elDay.getBoundingClientRect().top;
+    let elFound = null;
+    let nMin = 30;
+    arrWeek.forEach(function (el) {
+        let elText = el.querySelector("a, span") || el;
+        let nGap = Math.abs(elText.getBoundingClientRect().top - nTop);
+        if (nGap < nMin) {
+            nMin = nGap;
+            elFound = elText;
+        }
+    });
+    return elFound;
+};
+
+
+
+// 요소의 태그 이름(role 속성), 마우스 커서 모양
+scwin.getElementInfo = function (el) {
+    let cRole = el.getAttribute("role");
+    return el.tagName + " 태그" + (cRole ? "(role=" + cRole + ")" : "") + ", 커서 " + getComputedStyle(el).cursor;
+};
+
+
+
+// View 에 표시된 날짜 (data-date 속성의 첫 날짜 ~ 마지막 날짜)
+scwin.getDisplayDates = function () {
+    let arrDate = [];
+    target1.render.querySelectorAll("[data-date]").forEach(function (el) {
+        let cDate = el.getAttribute("data-date").substring(0, 10);
+        if (arrDate.indexOf(cDate) < 0) {
+            arrDate.push(cDate);
+        }
+    });
+    arrDate.sort();
+    if (arrDate.length === 0) {
+        return "없음";
+    }
+    return arrDate.length === 1 ? arrDate[0] : arrDate[0] + " ~ " + arrDate[arrDate.length - 1];
+};
+
+
+
+// 조건 충족까지 대기 (최대 nTimeout ms)
+scwin.waitFor = async function (fnCheck, nTimeout) {
+    let nStart = Date.now();
+    while (Date.now() - nStart < nTimeout) {
+        try {
+            if (fnCheck()) {
+                return true;
+            }
+        } catch (e) {
+        }
+        await new Promise(function (resolve) {
+            setTimeout(resolve, 50);
+        });
+    }
+    return false;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="navLinks" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_navLinks" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="" nodeSet="data:gdl_boolean" label="label" value="value">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="weekNumbers" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_weekNumbers" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="" nodeSet="data:gdl_boolean" label="label" value="value">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="version" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_version" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[2.3]]></xf:label>
+												<xf:value><![CDATA[2.3]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[3.6]]></xf:label>
+												<xf:value><![CDATA[3.6]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[6.1.11]]></xf:label>
+												<xf:value><![CDATA[6.1.11]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[7]]></xf:label>
+												<xf:value><![CDATA[7]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

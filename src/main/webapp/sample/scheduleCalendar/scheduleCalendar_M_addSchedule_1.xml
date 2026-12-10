@@ -1,0 +1,353 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] addSchedule" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// 담당 : scheduleInfo 형태(객체/배열), DataList 바인딩별 Key, title·id 설정/생략, DataList 반영·onaddschedule 발생
+// (start·end 형식, 시간 포함, includeScheduleEnd 는 _2)
+scwin.tData = {
+    "description" : "[scheduleCalendar > M > addSchedule]<br/>ScheduleCalendar 컴포넌트에 일정을 추가합니다.",
+    "validation" : [
+        "scheduleInfo(필수) 파라미터로 추가할 일정의 정보를 JSON 객체로 설정합니다.",
+        "DataList 가 바인딩된 경우 Column 의 ID 를 Key 로 하고 Column 값을 Value 로 설정합니다.",
+        "DataList 가 바인딩되지 않은 경우 'title', 'start', 'end', 'id' 를 Key 로 설정합니다.",
+        "JSON 객체의 배열로 설정하면 컴포넌트에 등록된 모든 일정이 제거되고 배열의 일정으로 추가됩니다.",
+        "scheduleInfo.title(선택) 파라미터로 DataList 가 바인딩되지 않은 경우 일정의 제목을 설정합니다.",
+        "scheduleInfo.title(선택) 파라미터를 생략하면 기본값(undefined)으로 동작합니다.",
+        "scheduleInfo.id(선택) 파라미터로 DataList 가 바인딩되지 않은 경우 일정의 ID 를 설정합니다.",
+        "scheduleInfo.id(선택) 파라미터를 생략하면 기본값(undefined)으로 동작합니다.",
+        "DataList 가 바인딩된 경우 일정은 DataList 의 마지막 Row 로 추가되며 onaddschedule 이벤트가 발생합니다.",
+        "DataList 가 바인딩되지 않은 경우에는 onaddschedule 이벤트가 발생하지 않습니다.",
+        "JSON 객체의 배열로 설정한 경우 일정은 DataList 에 반영되지 않으며 onaddschedule 이벤트가 발생하지 않습니다."
+    ]
+}
+
+scwin.gVar = {
+    "nAddCount" : 0,        // addSchedule 실행 횟수 (추가 일정 제목·ID 번호)
+    "bFired" : false        // addSchedule 실행 중 onaddschedule 발생 여부
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con/par 기본값 : DataList 바인딩 / 객체 / title·id 설정
+    con_dataList.setValue("data:dlt_schedule");
+    par_scheduleInfo.setValue("object");
+    par_title.setValue("set");
+    par_id.setValue("set");
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+// version 은 7 로 고정 (가이드에 version 기재가 없는 메소드는 최신 버전으로 확인)
+scwin.comp_init = async function () {
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-11, ioFormat 은 yyyyMMdd\n- DataList 에는 워크숍(11월 11일 ~ 13일), 출장(11월 18일 ~ 20일) 2건이 있음 (DataList 미바인딩이면 달력은 빈 상태)\n- 객체 : 고객 미팅 n (시작일 11월 25일, 종료일 27일) 1건\n- 배열 : 분기 보고 n (시작일 11월 4일, 종료일 6일), 팀 회식 n (시작일 11월 21일, 종료일 22일) 2건\n- DataList 바인딩 시 제목 Column 이 빈 Row 는 달력에 표시되지 않음 (titleColumn 동작)\n[절차] scheduleInfo 형태와 title, id 설정을 고른 뒤 addSchedule 버튼 클릭 (배열은 객체로 먼저 추가한 다음 실행)\n[확인] 결과창의 onaddschedule 발생 여부, 달력 일정(제목 [ID]), DataList Row"', '', 'label1');
+
+    // 기존 target / DataList 정리
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+    if (typeof dlt_schedule !== 'undefined') {
+        $p.data.remove("dlt_schedule");
+    }
+    scwin.gVar.nAddCount = 0;
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    // 일정 DataList 생성 (ioFormat yyyyMMdd)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + strNameSpace + ' id="dlt_schedule" baseNode="list" repeatNode="map">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="schId" name="ID" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="title" name="제목" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="startDate" name="시작일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="endDate" name="종료일" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '<w2:data use="true"></w2:data>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_schedule.setJSON([
+        { "schId" : "sch_01", "title" : "워크숍", "startDate" : "20251111", "endDate" : "20251113" },
+        { "schId" : "sch_02", "title" : "출장", "startDate" : "20251118", "endDate" : "20251120" }
+    ]);
+
+    let cDataList = con_dataList.getValue();
+    let properties = {
+        dataList : cDataList,
+        idColumn : "schId",
+        titleColumn : "title",
+        startColumn : "startDate",
+        endColumn : "endDate"
+    };
+    if (cDataList === "") {
+        properties = {};
+    }
+    let cList = $c.gcm.createCList(properties);
+    let eList = $c.gcm.createEList(["onaddschedule"]);
+
+    // createBasicScheduleCalendar 는 dataList, startColumn 등을 빈값으로 함께 선언하므로 직접 생성
+    // 같은 날짜의 일정이 "+n 개" 로 숨지 않도록 dayMaxEvents="false" 로 모든 일정 표시
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' ' + eList + ' id="" style="width:600px; height:500px;" version="7" dayMaxEvents="false" defaultDate="20251111">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+
+    // 달력 View 렌더링 대기
+    await scwin.waitFor(function () {
+        return target1.render.querySelector("[role=cell][data-date]") !== null;
+    }, 5000);
+
+    // 생성 직후 등록된 일정 (배열 실행 전 비교 기준) - validation 4 판정 기준 출력
+    scwin.printStatus();
+};
+
+
+
+// addSchedule 실행 : scheduleInfo 형태·DataList 바인딩 여부에 따라 Key 를 구성하고, title·id 생략 선택 시 해당 Key 를 넣지 않음
+scwin.btn_addSchedule_onclick = function () {
+    let bBind = con_dataList.getValue() !== "";
+    let bTitle = par_title.getValue() === "set";
+    let bId = par_id.getValue() === "set";
+    // DataList 바인딩 : Column ID 를 Key 로 사용 / 미바인딩 : title, start, end, id 를 Key 로 사용
+    let oKey = bBind ? { "id" : "schId", "title" : "title", "start" : "startDate", "end" : "endDate" } : { "id" : "id", "title" : "title", "start" : "start", "end" : "end" };
+    let fnMake = function (cId, cTitle, cStart, cEnd) {
+        let oInfo = {};
+        if (bId) {
+            oInfo[oKey.id] = cId;
+        }
+        if (bTitle) {
+            oInfo[oKey.title] = cTitle;
+        }
+        oInfo[oKey.start] = cStart;
+        oInfo[oKey.end] = cEnd;
+        return oInfo;
+    };
+
+    scwin.gVar.nAddCount++;
+    let n = scwin.gVar.nAddCount;
+    let scheduleInfo;
+    if (par_scheduleInfo.getValue() === "array") {
+        scheduleInfo = [
+            fnMake("sch_report" + n, "분기 보고 " + n, "20251104", "20251106"),
+            fnMake("sch_dinner" + n, "팀 회식 " + n, "20251121", "20251122")
+        ];
+    } else {
+        scheduleInfo = fnMake("sch_meet" + n, "고객 미팅 " + n, "20251125", "20251127");
+    }
+
+    scwin.gVar.bFired = false;
+    target1.addSchedule(scheduleInfo);
+
+    // onaddschedule 은 addSchedule 실행 중에 발생하므로 실행 직후 발생 여부 확인 - validation 9~11 판정 출력
+    if (!scwin.gVar.bFired) {
+        wf_body_bottom.getObj("scwin").setReturnValue("onaddschedule : 미발생");
+    }
+    scwin.printStatus();
+};
+
+
+
+// 일정 추가 이벤트 : 추가된 Row 번호 - validation 9 판정 출력
+scwin.target1_onaddschedule = function (scheduleInfo) {
+    scwin.gVar.bFired = true;
+    wf_body_bottom.getObj("scwin").setReturnValue("onaddschedule : 발생 (rowIndex = " + scheduleInfo.rowIndex + ")");
+};
+
+
+
+// 달력에 등록된 일정(제목 [ID])과 DataList Row - validation 1~11 판정 출력
+// 일정 ID 는 화면에 표시되지 않으므로 달력 내부 일정 객체(target1.calendar.getEvents())에서 읽음
+scwin.printStatus = function () {
+    let oReturn = wf_body_bottom.getObj("scwin");
+    let arrEvent = target1.calendar.getEvents().map(function (oEvent) {
+        return (oEvent.title !== "" ? oEvent.title : "(제목 없음)") + " [" + (oEvent.id !== "" ? oEvent.id : "ID 없음") + "]";
+    });
+    arrEvent.sort();
+    oReturn.setReturnValue("달력 일정 : " + (arrEvent.length > 0 ? arrEvent.join(", ") : "없음"));
+
+    if (con_dataList.getValue() !== "") {
+        let nRow = dlt_schedule.getRowCount();
+        let oLast = dlt_schedule.getRowJSON(nRow - 1);
+        oReturn.setReturnValue("DataList Row 수 : " + nRow + " / 마지막 Row : schId = " + oLast.schId + ", title = " + oLast.title + ", startDate = " + oLast.startDate + ", endDate = " + oLast.endDate);
+    }
+};
+
+
+
+// 조건 충족까지 대기 (최대 nTimeout ms)
+scwin.waitFor = async function (fnCheck, nTimeout) {
+    let nStart = Date.now();
+    while (Date.now() - nStart < nTimeout) {
+        try {
+            if (fnCheck()) {
+                return true;
+            }
+        } catch (e) {
+        }
+        await new Promise(function (resolve) {
+            setTimeout(resolve, 50);
+        });
+    }
+    return false;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="dataList" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_dataList" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[data:dlt_schedule]]></xf:label>
+												<xf:value><![CDATA[data:dlt_schedule]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="scheduleInfo" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="par_scheduleInfo" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[객체]]></xf:label>
+												<xf:value><![CDATA[object]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[배열]]></xf:label>
+												<xf:value><![CDATA[array]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="scheduleInfo.title" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="par_title" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[설정]]></xf:label>
+												<xf:value><![CDATA[set]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[생략]]></xf:label>
+												<xf:value><![CDATA[omit]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="scheduleInfo.id" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="par_id" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[설정]]></xf:label>
+												<xf:value><![CDATA[set]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[생략]]></xf:label>
+												<xf:value><![CDATA[omit]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_addSchedule_onclick" id="btn_addSchedule" label="addSchedule" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

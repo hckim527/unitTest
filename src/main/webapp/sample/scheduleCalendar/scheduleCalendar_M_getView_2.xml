@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] getView" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// _1 : 반환 객체의 구성과 version 별 View 이름·날짜 객체 타입, 렌더링 전 실행 (version x 처음 View, 헤더 View 버튼으로 View 변경)
+// _2 : version 별 intervalStart, intervalEnd Date 객체의 시간대 기준 (version 6.1.11, 7 x timeZone x View)
+scwin.tData = {
+    "description" : "[scheduleCalendar > M > getView]<br/>컴포넌트에 현재 표시된 View 의 정보를 반환합니다.",
+    "validation" : [
+        "version='6.1.11' 인 경우 intervalStart, intervalEnd 의 Date 객체는 달력에 표시된 날짜를 UTC 기준으로 갖습니다.",
+        "따라서 웹브라우저의 시간대로 읽으면 날짜가 달라질 수 있으므로 getUTCFullYear(), getUTCMonth(), getUTCDate() 로 날짜를 구합니다.",
+        "version='7' 인 경우 intervalStart, intervalEnd 의 Date 객체는 달력에 표시된 날짜를 timeZone 속성에 따라 적용된 시간대 기준으로 갖습니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                             // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_M_getView_2"  // 페이지 재로드 시 조건 전달용 키
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : version 7 / timeZone UTC / 처음 View 월
+    con_version.setValue("7");
+    con_timeZone.setValue("UTC");
+    con_view.setValue("dayGridMonth");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_version.setValue(objSaved.version);
+            con_timeZone.setValue(objSaved.timeZone);
+            con_view.setValue(objSaved.view);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "version" : con_version.getValue(),
+                "timeZone" : con_timeZone.getValue(),
+                "view" : con_view.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-11\n- 달력 라이브러리는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n[확인] getView 버튼 클릭 -> View 에 표시된 날짜와 Date 객체의 UTC 날짜, 브라우저 시간대 날짜, timeZone 시간대 날짜 비교"', '', 'label1');
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    let properties = {
+        version : con_version.getValue(),
+        timeZone : con_timeZone.getValue(),
+        initialView : con_view.getValue()
+    };
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' id="" defaultDate="20251111" style="width:700px; height:380px;">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+};
+
+
+
+// getView 실행 : 표시 날짜와 intervalStart, intervalEnd 의 날짜 - validation 1~3 판정 출력
+scwin.btn_getView_onclick = function () {
+    let oView = target1.getView();
+    let cTimeZone = con_timeZone.getValue();
+    wf_body_bottom.getObj("scwin").setReturnValue("getView() : name : " + oView.name + " / 표시 날짜 : " + scwin.getDisplayDates()
+        + " / intervalStart : " + scwin.getDateInfo(oView.intervalStart, cTimeZone)
+        + " / intervalEnd : " + scwin.getDateInfo(oView.intervalEnd, cTimeZone));
+};
+
+
+
+// Date 객체의 toISOString, UTC 날짜, 브라우저 시간대 날짜, timeZone 시간대 날짜 (timeZone 미설정·local·UTC 는 앞의 날짜와 같아 생략)
+scwin.getDateInfo = function (oDate, cTimeZone) {
+    if (!(oDate instanceof Date)) {
+        return String(oDate);
+    }
+    let cResult = "Date " + oDate.toISOString()
+        + " (UTC 날짜 " + scwin.getDateText(oDate.getUTCFullYear(), oDate.getUTCMonth() + 1, oDate.getUTCDate())
+        + ", 브라우저 시간대 날짜 " + scwin.getDateText(oDate.getFullYear(), oDate.getMonth() + 1, oDate.getDate());
+    if (cTimeZone !== "" && cTimeZone !== "local" && cTimeZone !== "UTC") {
+        let oPart = {};
+        new Intl.DateTimeFormat("en-US", { timeZone : cTimeZone, year : "numeric", month : "2-digit", day : "2-digit" }).formatToParts(oDate).forEach(function (part) {
+            oPart[part.type] = part.value;
+        });
+        cResult += ", " + cTimeZone + " 날짜 " + oPart.year + "-" + oPart.month + "-" + oPart.day;
+    }
+    return cResult + ")";
+};
+
+
+
+// yyyy-MM-dd 형식 문자열
+scwin.getDateText = function (nYear, nMonth, nDate) {
+    return nYear + "-" + (nMonth < 10 ? "0" : "") + nMonth + "-" + (nDate < 10 ? "0" : "") + nDate;
+};
+
+
+
+// View 에 표시된 날짜 칸의 날짜 (data-date 속성의 첫 날짜 ~ 마지막 날짜)
+scwin.getDisplayDates = function () {
+    let arrDate = [];
+    target1.render.querySelectorAll("[data-date]").forEach(function (el) {
+        let cDate = el.getAttribute("data-date").substring(0, 10);
+        if (arrDate.indexOf(cDate) < 0) {
+            arrDate.push(cDate);
+        }
+    });
+    arrDate.sort();
+    if (arrDate.length === 0) {
+        return "없음";
+    }
+    return arrDate.length === 1 ? arrDate[0] : arrDate[0] + " ~ " + arrDate[arrDate.length - 1];
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="version" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_version" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[6.1.11]]></xf:label>
+												<xf:value><![CDATA[6.1.11]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[7]]></xf:label>
+												<xf:value><![CDATA[7]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="timeZone" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_timeZone" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[local]]></xf:label>
+												<xf:value><![CDATA[local]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[UTC]]></xf:label>
+												<xf:value><![CDATA[UTC]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[America/New_York]]></xf:label>
+												<xf:value><![CDATA[America/New_York]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[Pacific/Kiritimati]]></xf:label>
+												<xf:value><![CDATA[Pacific/Kiritimati]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="처음 View" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_view" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[dayGridMonth]]></xf:label>
+												<xf:value><![CDATA[dayGridMonth]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[timeGridWeek]]></xf:label>
+												<xf:value><![CDATA[timeGridWeek]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[dayGridDay]]></xf:label>
+												<xf:value><![CDATA[dayGridDay]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getView_onclick" id="btn_getView" label="getView" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

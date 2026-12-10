@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] gotoDate" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// 날짜 형식 축 (dateStr 의 ioFormat 형식, 시간 포함 값, View 별 표시 날짜) - options·selectable·상태 축은 _1 담당
+scwin.tData = {
+    "description" : "[scheduleCalendar > M > gotoDate]<br/>현재 View 에 표시할 날짜를 설정합니다.",
+    "validation" : [
+        "dateStr(필수) 파라미터로 현재 View 에 표시할 날짜를 ioFormat 속성의 날짜 형식으로 설정합니다.",
+        "dateStr(필수) 파라미터에 시간을 포함한 날짜 값은 ioFormat 속성의 형식 뒤에 'HHmmss' 형식으로 설정합니다."
+    ]
+}
+
+scwin.gVar = {
+    "oDefaultDate" : { "yyyyMMdd" : "20251111", "MMddyyyy" : "11112025" }   // ioFormat 별 달력 초기 날짜(2025-11-11)
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con/par 기본값 : ioFormat 미설정 / initialView 미설정 / dateStr 20251215
+    con_ioFormat.setValue("");
+    con_initialView.setValue("");
+    par_dateStr.setValue("20251215");
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성 (version 7 고정)
+scwin.comp_init = async function () {
+    $c.gcm.createLabel('label="[전제] 달력 초기 날짜 2025-11-11 (ioFormat 형식으로 설정), selectable 미설정\n[절차] ioFormat 조건과 같은 형식의 dateStr 선택 -> gotoDate 버튼 클릭\n[확인] 결과창의 onclick 날짜·시간, 실행 후 View, 표시 날짜, 선택된 날짜"', '', 'label1');
+
+    // 기존 target 정리
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    let cIoFormat = con_ioFormat.getValue();
+    let properties = {
+        version : "7",
+        ioFormat : cIoFormat,
+        initialView : con_initialView.getValue(),
+        defaultDate : scwin.gVar.oDefaultDate[cIoFormat === "" ? "yyyyMMdd" : cIoFormat]
+    };
+    let cList = $c.gcm.createCList(properties);
+    let eList = $c.gcm.createEList(["onclick"]);
+
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' ' + eList + ' id="" style="width:600px; height:450px;">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+};
+
+
+
+// gotoDate 실행 : 실행 중 발생한 onclick 은 핸들러가 즉시 출력, 실행 후 View·표시 날짜·선택 날짜 출력 - validation 1, 2 판정 출력
+scwin.btn_gotoDate_onclick = function (e) {
+    let cDateStr = par_dateStr.getValue();
+    target1.gotoDate(cDateStr);
+    setTimeout(function () {
+        wf_body_bottom.getObj("scwin").setReturnValue("gotoDate(" + cDateStr + ") -> " + scwin.getViewInfo());
+    }, 300);
+};
+
+
+
+// 클릭 이벤트 : 발생 즉시 선택 날짜·시간 출력 - validation 1, 2 판정 출력
+scwin.target1_onclick = function (dateInfo) {
+    wf_body_bottom.getObj("scwin").setReturnValue("▶ onclick : " + scwin.formatDateTime(dateInfo.start) + " ~ " + scwin.formatDateTime(dateInfo.end) + " (type : " + dateInfo.type + ")");
+};
+
+
+
+// Date -> yyyy-MM-dd HH:mm:ss
+scwin.formatDateTime = function (oDate) {
+    let d = new Date(oDate);
+    let fnPad = function (n) {
+        return String(n).padStart(2, "0");
+    };
+    return d.getFullYear() + "-" + fnPad(d.getMonth() + 1) + "-" + fnPad(d.getDate()) + " " + fnPad(d.getHours()) + ":" + fnPad(d.getMinutes()) + ":" + fnPad(d.getSeconds());
+};
+
+
+
+
+// View 이름, 표시 날짜 범위(날짜 칸의 data-date 기준), 선택된 날짜(선택 표시 영역이 있는 날짜 칸)
+// 선택 표시 영역 : version 7 은 날짜 칸 바로 아래 aria-hidden 영역(class 이름이 난독화됨), 그 외는 .fc-highlight
+scwin.getViewInfo = function () {
+    let oView = target1.getView() || {};
+    let arrDate = Array.from(target1.render.querySelectorAll("[data-date]")).map(function (el) {
+        return el.getAttribute("data-date").substring(0, 10);
+    }).sort();
+    let cRange = arrDate.length > 0 ? arrDate[0] + " ~ " + arrDate[arrDate.length - 1] : "없음";
+    let arrSel = [];
+    Array.from(target1.render.querySelectorAll(".fc-highlight, [data-date] > div[aria-hidden='true'][style*='width']")).forEach(function (el) {
+        let elDay = el.closest("[data-date]");
+        let cDate = elDay ? elDay.getAttribute("data-date").substring(0, 10) : "";
+        if (cDate !== "" && arrSel.indexOf(cDate) < 0) {
+            arrSel.push(cDate);
+        }
+    });
+    return "View : " + oView.name + " / 표시 날짜 : " + cRange + " / 선택 날짜 : " + (arrSel.length > 0 ? arrSel.join(",") : "없음");
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="ioFormat" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_ioFormat" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[yyyyMMdd]]></xf:label>
+												<xf:value><![CDATA[yyyyMMdd]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[MMddyyyy]]></xf:label>
+												<xf:value><![CDATA[MMddyyyy]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="initialView" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_initialView" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[dayGridWeek]]></xf:label>
+												<xf:value><![CDATA[dayGridWeek]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[timeGridWeek]]></xf:label>
+												<xf:value><![CDATA[timeGridWeek]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="dateStr" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="par_dateStr" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[20251215]]></xf:label>
+												<xf:value><![CDATA[20251215]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[20251231143000]]></xf:label>
+												<xf:value><![CDATA[20251231143000]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[12152025]]></xf:label>
+												<xf:value><![CDATA[12152025]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[12312025143000]]></xf:label>
+												<xf:value><![CDATA[12312025143000]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_gotoDate_onclick" id="btn_gotoDate" label="gotoDate" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

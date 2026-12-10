@@ -1,0 +1,368 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] tooltipDisplay" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+// common_P_tooltipDisplay_1 은 내부 텍스트 말줄임 툴팁(balloonTip) 검증이라 일정 툴팁과 의미가 달라 독립 샘플로 작성
+// version 은 가이드에 기재가 없어 7 고정 - tooltipDisplay 3 x eventTitleFormatter 2 x escape 3 = 18 조합
+scwin.tData = {
+    "description" : "[scheduleCalendar > P > tooltipDisplay]<br/>일정에 마우스 오버 시 일정의 제목을 툴팁으로 표시할지 설정합니다.",
+    "validation" : [
+        "true 설정 시, 일정에 마우스를 올리면 titleColumn 에 설정한 Column 의 값을 툴팁으로 표시합니다.",
+        "true 설정 시, 툴팁은 마우스 포인터의 오른쪽 아래에 표시되며 마우스 포인터를 따라 이동합니다.",
+        "false 설정 시, 일정에 마우스를 올려도 툴팁을 표시하지 않습니다.",
+        "미설정 시, 일정에 마우스를 올려도 툴팁을 표시하지 않습니다.",
+        "eventTitleFormatter 속성을 설정한 경우 툴팁에는 사용자 정의 함수의 반환값이 아닌 titleColumn 에 설정한 Column 의 값이 표시됩니다.",
+        "툴팁은 escape 속성값에 관계없이 이스케이프 처리를 하지 않습니다.",
+        "툴팁에는 'w2scheduleCalendar_tooltip' 클래스가 적용됩니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                                   // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_P_tooltipDisplay_1",  // 페이지 재로드 시 조건 전달용 키
+    "cEventSelector" : ".fc-event, [role='listitem'] > [role='button']",  // 일정 요소 (version 7 은 클래스명이 바뀌어 role 로 찾음)
+    "nMoveStep" : 0,                                      // 마우스를 올린 뒤 툴팁 위치 출력 단계 (0 : 대기 안 함, 1 : 첫 위치 대기, 2 : 이동 후 위치 대기)
+    "oFirstPos" : null,                                   // 첫 위치 (마우스, 툴팁)
+    "elHover" : null                                      // 마우스가 올라가 있는 일정 요소 (같은 일정 안에서 중복 출력 방지)
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : tooltipDisplay true / eventTitleFormatter 미설정 / escape 미설정
+    con_tooltipDisplay.setValue("2");
+    con_eventTitleFormatter.setValue("");
+    con_escape.setValue("1");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_tooltipDisplay.setValue(objSaved.tooltipDisplay);
+            con_eventTitleFormatter.setValue(objSaved.eventTitleFormatter);
+            con_escape.setValue(objSaved.escape);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "tooltipDisplay" : con_tooltipDisplay.getValue(),
+                "eventTitleFormatter" : con_eventTitleFormatter.getValue(),
+                "escape" : con_escape.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제]\n- version 7 고정, 달력 초기 날짜 2025-11-11\n- 11월 11일 일정 제목 : b 태그로 감싼 중요 + 회의\n- eventTitleFormatter 함수 : 제목 앞에 [일정] 문자열을 붙여 반환\n- 달력 라이브러리는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n[절차]\n1. 결과창 clear -> 11월 11일 일정에 마우스 올림 -> 툴팁 표시 줄 확인\n2. 일정 안에서 마우스를 오른쪽으로 10px 이상 움직임 -> 툴팁 위치 줄 확인\n[확인]\n- 툴팁 innerHTML / textContent 로 이스케이프 여부\n- 마우스 포인터 기준 툴팁 위치, 마우스 이동 거리와 툴팁 이동 거리"', '', 'label1');
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    // 일정 DataList 생성 : 제목에 HTML 태그 포함
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + strNameSpace + ' id="dlt_schedule" baseNode="list" repeatNode="map">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="schId" name="ID" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="title" name="제목" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="startDate" name="시작일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="endDate" name="종료일" dataType="text"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '<w2:data use="true"></w2:data>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_schedule.setJSON([
+        { "schId" : "sch_01", "title" : "<b>중요</b> 회의", "startDate" : "20251111", "endDate" : "20251111" }
+    ]);
+
+    let properties = {
+        version : "7",
+        tooltipDisplay : con_tooltipDisplay.getText(),
+        eventTitleFormatter : con_eventTitleFormatter.getValue(),
+        escape : con_escape.getText(),
+        dataList : "data:dlt_schedule",
+        idColumn : "schId",
+        titleColumn : "title",
+        startColumn : "startDate",
+        endColumn : "endDate"
+    };
+    let arrSetInfo = [];
+    ["tooltipDisplay", "eventTitleFormatter", "escape"].forEach(function (key) {
+        if (properties[key] !== "") {
+            arrSetInfo.push(key + "=" + (key === "eventTitleFormatter" ? "설정" : properties[key]));
+        }
+    });
+    let cSetInfo = arrSetInfo.length > 0 ? arrSetInfo.join(", ") : "없음";
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' id="" style="width:600px; height:450px;" dayMaxEvents="false" defaultDate="20251111">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+
+    // 일정 렌더링 대기
+    await scwin.waitFor(function () {
+        return target1.render.querySelector(scwin.gVar.cEventSelector) !== null;
+    }, 5000);
+
+    // 설정값과 달력에 표시된 제목 (툴팁과 대비용) - validation 5, 6 판정 출력
+    wf_body_bottom.getObj("scwin").setReturnValue("설정값 : " + cSetInfo + " -> 표시 제목 : " + scwin.getTitleInfo());
+
+    // 일정에 마우스를 올리면 툴팁 표시 여부·문자열·class 출력
+    target1.render.addEventListener("mouseover", function (e) {
+        let elEvent = e.target.closest(scwin.gVar.cEventSelector);
+        if (!elEvent || elEvent.contains(e.relatedTarget) || scwin.gVar.elHover === elEvent) {
+            return;
+        }
+        scwin.gVar.elHover = elEvent;
+        scwin.gVar.nMoveStep = 0;
+        scwin.gVar.oFirstPos = null;
+        scwin.printTooltip();
+    });
+
+    // 일정에서 마우스가 벗어나면 다음 마우스 올림을 출력할 수 있도록 초기화
+    target1.render.addEventListener("mouseout", function (e) {
+        let elEvent = e.target.closest(scwin.gVar.cEventSelector);
+        if (elEvent && !elEvent.contains(e.relatedTarget) && scwin.gVar.elHover === elEvent) {
+            scwin.gVar.elHover = null;
+        }
+    });
+
+    // 일정 위에서 마우스를 움직이면 툴팁 위치 출력 (첫 위치 1회, 10px 이상 이동한 뒤 1회)
+    target1.render.addEventListener("mousemove", function (e) {
+        scwin.printTooltipPosition(e);
+    });
+};
+
+
+
+// eventTitleFormatter 사용자 정의 함수 : 제목 앞에 [일정] 문자열을 붙여 반환
+scwin.titleFormatter = function (info) {
+    return "[일정] " + info.title;
+};
+
+
+
+// 화면에 표시된 툴팁 (없거나 숨겨져 있으면 null)
+scwin.getTooltip = function () {
+    let el = document.querySelector(".w2scheduleCalendar_tooltip");
+    return el && el.style.display !== "none" ? el : null;
+};
+
+
+
+// 툴팁 출력 : 일정에 마우스를 올렸을 때 - validation 1, 3, 4, 5, 6, 7 판정 출력
+scwin.printTooltip = async function () {
+    // 툴팁이 표시될 때까지 대기 (최대 1초)
+    await scwin.waitFor(scwin.getTooltip, 1000);
+    let elTooltip = scwin.getTooltip();
+    let oReturn = wf_body_bottom.getObj("scwin");
+    if (!elTooltip) {
+        oReturn.setReturnValue("툴팁 표시 : false");
+        return;
+    }
+    oReturn.setReturnValue("툴팁 표시 : true / innerHTML : " + elTooltip.innerHTML + " / textContent : " + elTooltip.textContent + " / class : " + elTooltip.className);
+    scwin.gVar.nMoveStep = 1;
+};
+
+
+
+// 툴팁 위치 출력 : 마우스 포인터 기준 위치와 마우스 이동 후 위치 - validation 2 판정 출력
+scwin.printTooltipPosition = function (e) {
+    if (scwin.gVar.nMoveStep === 0 || !e.target.closest(scwin.gVar.cEventSelector)) {
+        return;
+    }
+    let elTooltip = scwin.getTooltip();
+    if (!elTooltip) {
+        return;
+    }
+    let oPos = {
+        "mouseX" : Math.round(e.pageX),
+        "mouseY" : Math.round(e.pageY),
+        "tipX" : Math.round(parseFloat(elTooltip.style.left)),
+        "tipY" : Math.round(parseFloat(elTooltip.style.top))
+    };
+    let oReturn = wf_body_bottom.getObj("scwin");
+    if (scwin.gVar.nMoveStep === 1) {
+        scwin.gVar.oFirstPos = oPos;
+        scwin.gVar.nMoveStep = 2;
+        oReturn.setReturnValue("툴팁 위치 : " + scwin.getOffsetInfo(oPos));
+        return;
+    }
+    let oFirst = scwin.gVar.oFirstPos;
+    let nMoveX = oPos.mouseX - oFirst.mouseX;
+    let nMoveY = oPos.mouseY - oFirst.mouseY;
+    if (Math.abs(nMoveX) < 10 && Math.abs(nMoveY) < 10) {
+        return;
+    }
+    scwin.gVar.nMoveStep = 0;
+    oReturn.setReturnValue("마우스 이동 후 툴팁 위치 : " + scwin.getOffsetInfo(oPos)
+        + " / 마우스 이동 거리 (가로 " + nMoveX + "px, 세로 " + nMoveY + "px) -> 툴팁 이동 거리 (가로 " + (oPos.tipX - oFirst.tipX) + "px, 세로 " + (oPos.tipY - oFirst.tipY) + "px)");
+};
+
+
+
+// 마우스 포인터 기준 툴팁 위치 문자열 (양수면 오른쪽 / 아래)
+scwin.getOffsetInfo = function (oPos) {
+    let nX = oPos.tipX - oPos.mouseX;
+    let nY = oPos.tipY - oPos.mouseY;
+    return "마우스 포인터 기준 " + (nX >= 0 ? "오른쪽 " : "왼쪽 ") + Math.abs(nX) + "px, " + (nY >= 0 ? "아래 " : "위 ") + Math.abs(nY) + "px";
+};
+
+
+
+// 달력에 표시된 일정 제목 문자열과 렌더링된 HTML 태그(b)
+scwin.getTitleInfo = function () {
+    let elEvent = target1.render.querySelector(scwin.gVar.cEventSelector);
+    if (!elEvent) {
+        return "없음";
+    }
+    let el = elEvent.querySelector(".fc-title, .fc-event-title") || elEvent.querySelector(".fc-event-main") || elEvent;
+    let arrTag = Array.from(el.querySelectorAll("b")).map(function (elTag) {
+        return elTag.tagName.toLowerCase();
+    });
+    return el.textContent.trim() + " (HTML 태그 : " + (arrTag.length > 0 ? arrTag.join(", ") : "없음") + ")";
+};
+
+
+
+// 조건 충족까지 대기 (최대 nTimeout ms)
+scwin.waitFor = async function (fnCheck, nTimeout) {
+    let nStart = Date.now();
+    while (Date.now() - nStart < nTimeout) {
+        try {
+            if (fnCheck()) {
+                return true;
+            }
+        } catch (e) {
+        }
+        await new Promise(function (resolve) {
+            setTimeout(resolve, 50);
+        });
+    }
+    return false;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="tooltipDisplay" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_tooltipDisplay" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="" nodeSet="data:gdl_boolean" label="label" value="value">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="eventTitleFormatter" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_eventTitleFormatter" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[scwin.titleFormatter]]></xf:label>
+												<xf:value><![CDATA[scwin.titleFormatter]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="escape" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_escape" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="" nodeSet="data:gdl_boolean" label="label" value="value">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

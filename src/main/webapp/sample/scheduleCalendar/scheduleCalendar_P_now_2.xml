@@ -1,0 +1,318 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] now" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// https://inswave01.atlassian.net/browse/WAEA-1733
+
+
+
+// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[scheduleCalendar > P > now]<br/>실제 오늘 날짜 대신 오늘 날짜로 사용할 날짜를 설정합니다.",
+    "validation" : [
+        "컴포넌트가 처음 렌더링될 때는 now 속성에 설정한 날짜가 아닌 실제 오늘 날짜가 포함된 월/주/일이 View 에 표시됩니다.",
+        "단, defaultDate, initialDate 속성이 설정되면 해당 속성에 설정된 날짜가 포함된 월/주/일이 View 에 표시됩니다.",
+        "월/주/일 View 에 처음 표시되는 날짜도 now 속성값에 맞추려면 initialDate 속성에 같은 날짜를 설정합니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                           // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_P_now_2"    // 페이지 재로드 시 조건 전달용 키
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : version 7 / now 2025-01-31 / initialDate 2025-01-31 / defaultDate 미설정
+    con_version.setValue("7");
+    con_now.setValue("20250131");
+    con_initialDate.setValue("20250131");
+    con_defaultDate.setValue("");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_version.setValue(objSaved.version);
+            con_now.setValue(objSaved.now);
+            con_initialDate.setValue(objSaved.initialDate);
+            con_defaultDate.setValue(objSaved.defaultDate);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "version" : con_version.getValue(),
+                "now" : con_now.getValue(),
+                "initialDate" : con_initialDate.getValue(),
+                "defaultDate" : con_defaultDate.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] 달력 라이브러리는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n[확인] 처음 렌더링된 달력의 기준 날짜와 표시 기간, 오늘 강조 칸 (실제 오늘 날짜는 오늘 날짜로 표시)"', '', 'label1');
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+    let properties = {
+        version : con_version.getValue()
+    };
+    let arrSetInfo = ["version=" + properties.version];
+    if (con_now.getValue() !== "") {
+        properties.now = con_now.getValue();
+        arrSetInfo.push("now=" + properties.now);
+    }
+    if (con_initialDate.getValue() !== "") {
+        properties.initialDate = con_initialDate.getValue();
+        arrSetInfo.push("initialDate=" + properties.initialDate);
+    }
+    if (con_defaultDate.getValue() !== "") {
+        properties.defaultDate = con_defaultDate.getValue();
+        arrSetInfo.push("defaultDate=" + properties.defaultDate);
+    }
+    let cList = $c.gcm.createCList(properties);
+
+    // createBasicScheduleCalendar 는 defaultDate 를 고정값으로 선언하므로 직접 생성
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' id="" style="width:600px; height:500px;">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+
+    // 달력 View 렌더링 대기
+    await scwin.waitFor(function () {
+        let oView = target1.getView() || {};
+        return !!oView.title && scwin.getBaseDate() !== "";
+    }, 5000);
+    await new Promise(function (resolve) {
+        setTimeout(resolve, 300);
+    });
+
+    // 처음 렌더링된 기준 날짜와 표시 기간, 오늘 강조 칸 - validation 1~3 판정 출력
+    wf_body_bottom.getObj("scwin").setReturnValue("설정값 : " + arrSetInfo.join(", ") + " -> " + scwin.getViewInfo());
+};
+
+
+
+// 기준 날짜와 표시 기간, 오늘 강조 칸 (실제 오늘 날짜는 오늘 날짜로 표시)
+scwin.getViewInfo = function () {
+    let cToday = WebSquare.date.getCurrentServerDate();
+    let cBaseDate = scwin.getBaseDate();
+    let cResult = "";
+    if (cBaseDate.replace(/-/g, "") === cToday) {
+        cResult += "기준 날짜 : 오늘 날짜";
+    } else {
+        cResult += "기준 날짜 : " + cBaseDate + " / 표시 기간 : " + (target1.getView() || {}).title;
+    }
+    let arrToday = scwin.getTodayCellDate().map(function (cDate) {
+        return cDate.replace(/-/g, "") === cToday ? "오늘 날짜" : cDate;
+    });
+    cResult += " / 오늘 강조 칸 : " + (arrToday.length > 0 ? arrToday.join(",") : "없음");
+    return cResult;
+};
+
+
+
+// 오늘로 강조 표시된 날짜 칸의 날짜 목록 (yyyy-MM-dd)
+// (version 6.1.11, 7 : .fc-day-today)
+scwin.getTodayCellDate = function () {
+    let arrDate = [];
+    let arrCell = target1.render.querySelectorAll(".fc-day-today");
+    Array.prototype.forEach.call(arrCell, function (el) {
+        let cDate = el.getAttribute("data-date") || "";
+        if (cDate !== "" && arrDate.indexOf(cDate) < 0) {
+            arrDate.push(cDate);
+        }
+    });
+    return arrDate;
+};
+
+
+
+// 달력의 현재 기준 날짜 (yyyy-MM-dd)
+scwin.getBaseDate = function () {
+    try {
+        let oDate = target1.calendar.getDate();
+        if (!oDate) {
+            return "";
+        }
+        let cMonth = ("0" + (oDate.getMonth() + 1)).slice(-2);
+        let cDay = ("0" + oDate.getDate()).slice(-2);
+        return oDate.getFullYear() + "-" + cMonth + "-" + cDay;
+    } catch (e) {
+        return "";
+    }
+};
+
+
+
+// 조건 충족까지 대기 (최대 nTimeout ms)
+scwin.waitFor = async function (fnCheck, nTimeout) {
+    let nStart = Date.now();
+    while (Date.now() - nStart < nTimeout) {
+        try {
+            if (fnCheck()) {
+                return true;
+            }
+        } catch (e) {
+        }
+        await new Promise(function (resolve) {
+            setTimeout(resolve, 50);
+        });
+    }
+    return false;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="now" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_now" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2025-01-31 (1월 말일)]]></xf:label>
+												<xf:value><![CDATA[20250131]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2025-12-31 (연말)]]></xf:label>
+												<xf:value><![CDATA[20251231]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="version" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_version" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[6.1.11]]></xf:label>
+												<xf:value><![CDATA[6.1.11]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[7]]></xf:label>
+												<xf:value><![CDATA[7]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="initialDate" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_initialDate" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2025-01-31 (1월 말일)]]></xf:label>
+												<xf:value><![CDATA[20250131]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2025-12-31 (연말)]]></xf:label>
+												<xf:value><![CDATA[20251231]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="defaultDate" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_defaultDate" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2025-01-31 (1월 말일)]]></xf:label>
+												<xf:value><![CDATA[20250131]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2025-06-30 (6월 말일)]]></xf:label>
+												<xf:value><![CDATA[20250630]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

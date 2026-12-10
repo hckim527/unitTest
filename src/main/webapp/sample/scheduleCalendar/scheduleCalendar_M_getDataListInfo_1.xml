@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] getDataListInfo" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[
+// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[scheduleCalendar > M > getDataListInfo]<br/>ScheduleCalendar 컴포넌트의 dataList 속성에 바인딩된 DataList 정보를 반환합니다.",
+    "validation" : [
+        "dataList 속성에 바인딩된 DataList 정보를 객체로 반환합니다.",
+        "dataList 속성을 설정하지 않았거나 설정한 DataList 를 찾을 수 없으면 null 을 반환합니다.",
+        "result.id 는 컴포넌트의 dataList 속성값을 'data:[DataList ID]' 형식으로 갖습니다.",
+        "result.titleColumn 은 컴포넌트의 titleColumn 속성값을 갖습니다.",
+        "result.startColumn 은 컴포넌트의 startColumn 속성값을 갖습니다.",
+        "result.endColumn 은 컴포넌트의 endColumn 속성값을 갖습니다. 속성이 설정되지 않으면 '' 값을 갖습니다.",
+        "result.themeColumn 은 컴포넌트의 themeColumn 속성값을 갖습니다. 속성이 설정되지 않으면 '' 값을 갖습니다.",
+        "result.eventOrderColumn 은 컴포넌트의 eventOrderColumn 속성값을 갖습니다. eventOrderColumn 속성을 설정한 경우에만 포함됩니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                                     // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_M_getDataListInfo_1", // 페이지 재로드 시 조건 전달용 키
+    "arrSchedule" : [
+        { "title" : "주간 회의", "startDate" : "20251111", "endDate" : "20251111", "theme" : '{"color":"#4a90d9"}', "orderNo" : "2" },
+        { "title" : "고객사 방문", "startDate" : "20251118", "endDate" : "20251119", "theme" : '{"color":"#e67e22"}', "orderNo" : "1" },
+        { "title" : "협력사 미팅", "startDate" : "20251120", "endDate" : "20251120", "theme" : '{"color":"#27ae60"}', "orderNo" : "3" }
+    ]
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : 유효한 DataList 바인딩, endColumn / themeColumn / eventOrderColumn 설정
+    con_dataList.setValue("data:dlt_schedule");
+    con_endColumn.setValue("endDate");
+    con_themeColumn.setValue("theme");
+    con_eventOrderColumn.setValue("orderNo");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_dataList.setValue(objSaved.dataList);
+            con_endColumn.setValue(objSaved.endColumn);
+            con_themeColumn.setValue(objSaved.themeColumn);
+            con_eventOrderColumn.setValue(objSaved.eventOrderColumn);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "dataList" : con_dataList.getValue(),
+                "endColumn" : con_endColumn.getValue(),
+                "themeColumn" : con_themeColumn.getValue(),
+                "eventOrderColumn" : con_eventOrderColumn.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] titleColumn 은 title, startColumn 은 startDate 고정\n- 화면의 DataList 는 dlt_schedule 1개 (data:dlt_none 은 없는 DataList)\n- Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n[확인] getDataListInfo 버튼 클릭 -> 반환값의 Key 포함 여부와 값, null 여부"', '', 'label1');
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    // 일정 DataList 생성 (data:dlt_none 은 생성하지 않음)
+    let strDlt = '';
+    strDlt += '<w2:dataList ' + strNameSpace + ' id="dlt_schedule" baseNode="list" repeatNode="map">';
+    strDlt += '<w2:columnInfo>';
+    strDlt += '<w2:column id="title" name="제목" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="startDate" name="시작일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="endDate" name="종료일" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="theme" name="테마" dataType="text"></w2:column>';
+    strDlt += '<w2:column id="orderNo" name="정렬순서" dataType="number"></w2:column>';
+    strDlt += '</w2:columnInfo>';
+    strDlt += '<w2:data use="true"></w2:data>';
+    strDlt += '</w2:dataList>';
+    $p.data.create(strDlt);
+    dlt_schedule.setJSON(scwin.gVar.arrSchedule);
+
+    // 미설정('') 조건은 createCList 에서 속성이 제외됨
+    let properties = {
+        version : "7",
+        dataList : con_dataList.getValue(),
+        titleColumn : "title",
+        startColumn : "startDate",
+        endColumn : con_endColumn.getValue(),
+        themeColumn : con_themeColumn.getValue(),
+        eventOrderColumn : con_eventOrderColumn.getValue()
+    };
+    let cList = $c.gcm.createCList(properties);
+
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' id="" style="width:600px; height:450px;" defaultDate="20251111">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+};
+
+
+
+// getDataListInfo 실행 : 반환값 (Key 순서 그대로, null / undefined 구분) - validation 1~8 판정 출력
+scwin.btn_getDataListInfo_onclick = function () {
+    let oInfo = target1.getDataListInfo();
+    let cResult = (oInfo === undefined) ? "undefined" : JSON.stringify(oInfo);
+    wf_body_bottom.getObj("scwin").setReturnValue("반환값 : " + cResult);
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="dataList" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_dataList" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[data:dlt_schedule]]></xf:label>
+												<xf:value><![CDATA[data:dlt_schedule]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[data:dlt_none]]></xf:label>
+												<xf:value><![CDATA[data:dlt_none]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="endColumn" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_endColumn" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[endDate]]></xf:label>
+												<xf:value><![CDATA[endDate]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="themeColumn" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_themeColumn" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[theme]]></xf:label>
+												<xf:value><![CDATA[theme]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="eventOrderColumn" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_eventOrderColumn" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[orderNo]]></xf:label>
+												<xf:value><![CDATA[orderNo]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getDataListInfo_onclick" id="btn_getDataListInfo" label="getDataListInfo" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

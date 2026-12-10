@@ -1,0 +1,318 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[scheduleCalendar] timeZone" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261210" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[scheduleCalendar > P > timeZone]<br/>컴포넌트에서 날짜와 시간의 기준으로 사용할 시간대를 설정합니다.",
+    "validation" : [
+        "version='6.1.11','7' 인 경우에 동작합니다.",
+        "now 속성을 설정하지 않은 경우 오늘 날짜는 timeZone 속성에 설정한 시간대의 현재 날짜를 기준으로 합니다."
+    ]
+}
+
+scwin.gVar = {
+    "bCreated" : false,                                // 이 페이지에서 Target 생성 여부 (달력 라이브러리는 페이지당 1회만 불러옴)
+    "cStorageKey" : "scheduleCalendar_P_timeZone_1"    // 페이지 재로드 시 조건 전달용 키
+};
+
+
+
+scwin.onpageload = function () {
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // con 기본값 : version 7 / timeZone America/New_York / now 미설정
+    con_version.setValue("7");
+    con_timeZone.setValue("America/New_York");
+    con_now.setValue("");
+
+    // 페이지 재로드로 넘어온 조건 복원
+    try {
+        let strSaved = sessionStorage.getItem(scwin.gVar.cStorageKey);
+        if (strSaved) {
+            sessionStorage.removeItem(scwin.gVar.cStorageKey);
+            let objSaved = JSON.parse(strSaved);
+            con_version.setValue(objSaved.version);
+            con_timeZone.setValue(objSaved.timeZone);
+            con_now.setValue(objSaved.now);
+        }
+    } catch (e) {
+    }
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 달력 라이브러리는 페이지당 1회만 불러오므로 두번째 생성부터는 조건을 저장하고 페이지를 새로 불러옴
+    if (scwin.gVar.bCreated) {
+        try {
+            sessionStorage.setItem(scwin.gVar.cStorageKey, JSON.stringify({
+                "version" : con_version.getValue(),
+                "timeZone" : con_timeZone.getValue(),
+                "now" : con_now.getValue()
+            }));
+        } catch (e) {
+        }
+        location.reload();
+        return;
+    }
+    scwin.gVar.bCreated = true;
+
+    $c.gcm.createLabel('label="[전제] now 조건 설정 시 defaultDate 에도 같은 날짜를 설정 (처음 화면에 now 날짜가 보이도록)\n- 달력 라이브러리는 페이지당 1번만 불러오므로, Target 재생성 시 선택한 조건으로 페이지를 새로 불러온 뒤 생성\n- 시간대별 현재 날짜는 실행 시각에 따라 브라우저 오늘 날짜와 같거나 다름 (America/New_York, Pacific/Honolulu 는 하루 전, Pacific/Kiritimati 는 하루 뒤가 되는 시각이 있음)\n[확인] 결과창의 오늘 강조 칸이 어느 날짜인지와, 시간대 현재 날짜와 브라우저 오늘 날짜의 관계"', '', 'label1');
+
+    let strNameSpace = $c.gcm.getNameSpace();
+    let grp_comp = $c.gcm.getTestGroup();
+
+    let properties = {
+        version : con_version.getValue(),
+        timeZone : con_timeZone.getValue(),
+        now : con_now.getValue(),
+        defaultDate : con_now.getValue()
+    };
+    let arrSetInfo = ["version=" + properties.version];
+    arrSetInfo.push("timeZone=" + (properties.timeZone !== "" ? properties.timeZone : "미설정"));
+    arrSetInfo.push("now=" + (properties.now !== "" ? properties.now : "미설정"));
+    let cList = $c.gcm.createCList(properties);
+
+    // createBasicScheduleCalendar 는 defaultDate 를 고정값으로 선언하므로 직접 생성
+    let strTarget = '';
+    strTarget += '<w2:scheduleCalendar ' + strNameSpace + ' ' + cList + ' id="" style="width:600px; height:500px;">';
+    strTarget += '</w2:scheduleCalendar>';
+    scwin.target1 = await $p.dynamicCreate("target1", "scheduleCalendar", strTarget, grp_comp);
+
+    // 달력 View 렌더링 대기 (version 2.3 은 본문이 표시되지 않으므로 제한 시간까지 대기)
+    await scwin.waitFor(function () {
+        return target1.render.querySelectorAll("[data-date]").length > 0;
+    }, 3000);
+    await new Promise(function (resolve) {
+        setTimeout(resolve, 300);
+    });
+
+    // 오늘 강조 칸과 시간대 현재 날짜 - validation 1, 2 판정 출력
+    wf_body_bottom.getObj("scwin").setReturnValue("설정값 : " + arrSetInfo.join(", ") + " -> " + scwin.getTodayInfo(properties.timeZone, properties.now));
+};
+
+
+
+// 오늘 강조 칸이 어느 날짜인지 (실제 날짜 대신 시간대 현재 날짜 / 브라우저 오늘 날짜 / now 날짜로 표시)
+scwin.getTodayInfo = function (cTimeZone, cNow) {
+    let cBrowserToday = WebSquare.date.getCurrentServerDate();
+    let cZoneToday = scwin.getZoneToday(cTimeZone);
+    let arrCell = scwin.getTodayCellDate().map(function (cDate) {
+        cDate = cDate.replace(/-/g, "");
+        if (cNow !== "" && cDate === cNow) {
+            return "now 날짜(" + cNow + ")";
+        }
+        if (cDate === cZoneToday && cDate === cBrowserToday) {
+            return "시간대 현재 날짜(브라우저 오늘 날짜와 같음)";
+        }
+        if (cDate === cZoneToday) {
+            return "시간대 현재 날짜";
+        }
+        if (cDate === cBrowserToday) {
+            return "브라우저 오늘 날짜";
+        }
+        return "그 외 날짜(" + cDate + ")";
+    });
+    let cResult = "오늘 강조 칸 : " + (arrCell.length > 0 ? arrCell.join(",") : "없음");
+    if (cZoneToday !== cBrowserToday) {
+        cResult += " / 시간대 현재 날짜 : 브라우저 오늘 날짜보다 " + (cZoneToday < cBrowserToday ? "하루 전" : "하루 뒤");
+    }
+    return cResult;
+};
+
+
+
+// timeZone 시간대의 현재 날짜 (yyyyMMdd, 미설정·local 은 브라우저 시간대)
+scwin.getZoneToday = function (cTimeZone) {
+    let oOption = { year : "numeric", month : "2-digit", day : "2-digit" };
+    if (cTimeZone !== "" && cTimeZone !== "local") {
+        oOption.timeZone = cTimeZone;
+    }
+    let arrPart = new Intl.DateTimeFormat("en-US", oOption).formatToParts(new Date());
+    let oPart = {};
+    arrPart.forEach(function (part) {
+        oPart[part.type] = part.value;
+    });
+    return oPart.year + oPart.month + oPart.day;
+};
+
+
+
+// 오늘로 강조 표시된 날짜 칸의 날짜 목록 (yyyy-MM-dd)
+// (version 2.3, 3.6 : .fc-today / version 6.1.11, 7 : .fc-day-today)
+scwin.getTodayCellDate = function () {
+    let arrDate = [];
+    let arrCell = target1.render.querySelectorAll(".fc-today, .fc-day-today");
+    Array.prototype.forEach.call(arrCell, function (el) {
+        let cDate = el.getAttribute("data-date") || "";
+        if (cDate !== "" && arrDate.indexOf(cDate) < 0) {
+            arrDate.push(cDate);
+        }
+    });
+    return arrDate;
+};
+
+
+
+// 조건 충족까지 대기 (최대 nTimeout ms)
+scwin.waitFor = async function (fnCheck, nTimeout) {
+    let nStart = Date.now();
+    while (Date.now() - nStart < nTimeout) {
+        try {
+            if (fnCheck()) {
+                return true;
+            }
+        } catch (e) {
+        }
+        await new Promise(function (resolve) {
+            setTimeout(resolve, 50);
+        });
+    }
+    return false;
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="timeZone" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_timeZone" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[local]]></xf:label>
+												<xf:value><![CDATA[local]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[UTC]]></xf:label>
+												<xf:value><![CDATA[UTC]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[Asia/Seoul]]></xf:label>
+												<xf:value><![CDATA[Asia/Seoul]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[America/New_York]]></xf:label>
+												<xf:value><![CDATA[America/New_York]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[Pacific/Honolulu]]></xf:label>
+												<xf:value><![CDATA[Pacific/Honolulu]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[Pacific/Kiritimati]]></xf:label>
+												<xf:value><![CDATA[Pacific/Kiritimati]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="now" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_now" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2025-11-12]]></xf:label>
+												<xf:value><![CDATA[20251112]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[2025-12-31 (연말)]]></xf:label>
+												<xf:value><![CDATA[20251231]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="version" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="con_version" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[2.3]]></xf:label>
+												<xf:value><![CDATA[2.3]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[3.6]]></xf:label>
+												<xf:value><![CDATA[3.6]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[6.1.11]]></xf:label>
+												<xf:value><![CDATA[6.1.11]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[7]]></xf:label>
+												<xf:value><![CDATA[7]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>
