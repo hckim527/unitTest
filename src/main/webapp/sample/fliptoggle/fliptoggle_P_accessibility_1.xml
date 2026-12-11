@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[fliptoggle] accessibility" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261211" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[fliptoggle > P > accessibility]<br/>Fliptoggle 컴포넌트에 웹접근성 지원 기능을 일괄적으로 적용할지 설정합니다.",
+    "validation" : [
+        "true 설정 시, Fliptoggle 컴포넌트에 웹접근성 지원 기능을 일괄적으로 적용합니다.",
+        "true 설정 시, 토글 버튼을 링크('a') 요소로 감싸서 렌더링하며, 링크('a') 요소에는 tabindex='-1', aria-hidden='true' 속성이 추가됩니다.",
+        "true 설정 시, 'w2fliptoggle_mask' 클래스가 적용된 최상위 'div' 요소에 role='switch', tabindex='0' 속성이 추가되어 Tab 키로 포커스를 받을 수 있습니다.",
+        "true 설정 시, 최상위 'div' 요소에 aria-checked 속성이 추가되며 On 상태이면 'true', Off 상태이면 'false' 값을 갖습니다.",
+        "true 설정 시, 최상위 'div' 요소에 ariaLabel 속성값이 aria-label 속성으로 추가됩니다.",
+        "true 설정 시, 컴포넌트에 포커스가 있을 때 Space 키 또는 Enter 키를 누르면 On/Off 상태가 토글되고 ontogglechange 이벤트가 발생합니다.",
+        "false 설정 시, Fliptoggle 컴포넌트에 웹접근성 지원 기능을 적용하지 않습니다.",
+        "미설정 시, Fliptoggle 컴포넌트에 웹접근성 지원 기능을 적용하지 않습니다.",
+        "tabIndex 속성을 0 또는 양수로 함께 설정하면 Tab 키 입력 시 Fliptoggle 컴포넌트 안에서 포커스가 두 번 이동합니다.",
+    ]
+}
+
+
+
+// 컴포넌트 안에서 포커스를 받은 요소 목록 (Target 재생성 시 초기화)
+scwin.focusedList = [];
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 정적 select1 초기값 설정 (accessibility : true)
+    con_accessibility.setValue("2");
+
+    // comp 초기 생성
+    scwin.comp_init();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target / 보조 입력창 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    if (typeof input_prev !== 'undefined') {
+        input_prev.remove();
+    }
+
+    if (typeof input_next !== 'undefined') {
+        input_next.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제] 이전 입력 입력창의 tabIndex 는 tabIndex 조건과 같은 값으로 생성 (양수일 때 Tab 으로 컴포넌트에 바로 이동)\n[절차]\n1. 이전 입력 클릭 -> Tab, 다음 입력 클릭 -> Shift+Tab (포커스 이동마다 결과창 출력)\n2. 컴포넌트에 포커스가 있는 상태에서 Space 키, Enter 키 -> ontogglechange 출력\n3. 렌더링 구조 확인 버튼 클릭"', '', 'label1');
+
+    scwin.focusedList = [];
+
+    let cTabIndex = con_tabIndex.getValue();
+
+    // Tab 출발점 (양수 tabIndex 순서를 맞추기 위해 tabIndex 조건과 같은 값 사용)
+    let cListPrev = $c.gcm.createCList({ initValue : "이전 입력", tabIndex : cTabIndex, style : "width:200px; height:30px;" });
+    await $c.gcm.createEmptyInput(cListPrev, '', 'input_prev');
+
+    // 조건 설정
+    let properties = {
+        accessibility : con_accessibility.getText(),
+        ariaLabel : con_ariaLabel.getValue(),
+        tabIndex : cTabIndex,
+    };
+
+    let cList = $c.gcm.createCList(properties);
+    let eList = $c.gcm.createEList(["ontogglechange"]);
+
+    // comp 생성 함수 호출
+    await $c.gcm.createBasicFlipToggle(cList, eList);
+
+    // Shift+Tab 출발점
+    let cListNext = $c.gcm.createCList({ initValue : "다음 입력", style : "width:200px; height:30px;" });
+    await $c.gcm.createEmptyInput(cListNext, '', 'input_next');
+
+    // 컴포넌트 안 포커스 이동 출력 (validation 3, 9)
+    target1.render.addEventListener("focusin", scwin.target1_focusin);
+}
+
+
+
+// 컴포넌트 안에서 포커스를 받은 요소 출력 (validation 3, 7, 8, 9)
+scwin.target1_focusin = function (e) {
+    let elem = e.target;
+
+    if (scwin.focusedList.indexOf(elem) === -1) {
+        scwin.focusedList.push(elem);
+    }
+
+    wf_body_bottom.getObj("scwin").setReturnValue("포커스 이동 : " + scwin.getElemInfo(elem) + " / 컴포넌트 안 포커스를 받은 요소 수 : " + scwin.focusedList.length);
+};
+
+
+
+// 요소 구분 문구 (class, role, tabindex)
+scwin.getElemInfo = function (elem) {
+    let strName = (elem === target1.render) ? "컴포넌트 최상위 div (w2fliptoggle)"
+                : elem.classList.contains("w2fliptoggle_mask") ? "div (w2fliptoggle_mask)"
+                : elem.tagName.toLowerCase();
+
+    let role = elem.hasAttribute("role") ? elem.getAttribute("role") : "없음";
+    let tabindex = elem.hasAttribute("tabindex") ? elem.getAttribute("tabindex") : "없음";
+
+    return strName + " role=" + role + " tabindex=" + tabindex;
+};
+
+
+
+// On/Off 토글 후 상태 출력 (validation 4, 6)
+scwin.target1_ontogglechange = function () {
+    let mask = target1.render.querySelector(".w2fliptoggle_mask");
+    let ariaChecked = mask.hasAttribute("aria-checked") ? mask.getAttribute("aria-checked") : "없음";
+
+    wf_body_bottom.getObj("scwin").setReturnValue("ontogglechange 발생 : 값 " + target1.getValue() + " / aria-checked=" + ariaChecked);
+};
+
+
+
+// 렌더링 구조 출력 (validation 1, 2, 3, 4, 5, 7, 8)
+scwin.btn_getRenderInfo_onclick = function (e) {
+    let bottom = wf_body_bottom.getObj("scwin");
+    let mask = target1.render.querySelector(".w2fliptoggle_mask");
+    let button = target1.render.querySelector(".w2fliptoggle_button");
+    let wrap = button.parentNode;
+
+    let arrAttr = ["role", "tabindex", "aria-checked", "aria-label"].map(function (name) {
+        return name + "=" + (mask.hasAttribute(name) ? mask.getAttribute(name) : "없음");
+    });
+
+    bottom.setReturnValue("현재 값 : " + target1.getValue() + " / div (w2fliptoggle_mask) " + arrAttr.join(" "));
+
+    let strWrap = (wrap.tagName === "A")
+                ? "a tabindex=" + wrap.getAttribute("tabindex") + " aria-hidden=" + wrap.getAttribute("aria-hidden")
+                : wrap.tagName.toLowerCase() + " (w2fliptoggle_mask)";
+
+    bottom.setReturnValue("토글 버튼을 감싼 요소 : " + strWrap);
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="accessibility" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_accessibility" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="ariaLabel" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_ariaLabel" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label>알림 수신</xf:label>
+												<xf:value>알림 수신</xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="tabIndex" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_tabIndex" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label>0</xf:label>
+												<xf:value>0</xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label>2</xf:label>
+												<xf:value>2</xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getRenderInfo_onclick" id="btn_getRenderInfo" label="렌더링 구조 확인"
+							style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

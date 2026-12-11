@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[fliptoggle] tabIndex" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261211" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 담당 범위 : accessibility="true" 관련 항목 (미설정 하위절, accessibility 관련 마지막 항목)
+// 기본 propval 과 tabIndex 순서 규칙은 fliptoggle_P_tabIndex_1.xml(공통 샘플 wrap) 에서 담당
+
+// 화면 배치 순서(=소스 순서) : 이전 입력 -> Fliptoggle -> 다음 입력
+scwin.arrCompID = ["input_prev", "target1", "input_next"];
+
+// 결과창 표시 이름 (화면에 보이는 값)
+scwin.objDispName = {
+    "input_prev" : "이전 입력",
+    "input_next" : "다음 입력",
+}
+
+
+
+// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[fliptoggle > P > tabIndex]<br/>Tab 키를 사용하여 컴포넌트 간 포커스를 이동할때 Fliptoggle 컴포넌트의 순서를 설정합니다.",
+    "validation" : [
+        "미설정 시, accessibility='true' 이면 최상위 'div' 요소(role='switch')가 Tab 키에 의한 기본 포커스 이동 순서에 포함됩니다.",
+        "accessibility='true' 이면 tabIndex 속성과 별도로 최상위 'div' 요소(role='switch')가 기본 포커스 이동 순서에 포함됩니다.",
+        "accessibility='true' 일 때 tabIndex 속성을 0 또는 양수로 설정하면 Tab 키 입력 시 컴포넌트 안에서 포커스가 두 번 이동합니다.",
+        "accessibility='true' 일 때 tabIndex 속성을 음수로 설정해도 최상위 'div' 요소(role='switch')는 포커스 이동에서 제외되지 않습니다.",
+    ]
+}
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 정적 select1 초기값 설정 (accessibility : true)
+    con_accessibility.setValue("2");
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+
+    // Tab / Shift+Tab 입력 후 포커스 위치 출력
+    document.addEventListener("keydown", scwin.handleTabKeydown, true);
+    document.addEventListener("keyup", scwin.handleTabKeyup, true);
+
+    // comp 초기 생성
+    scwin.comp_init();
+};
+
+
+
+// comp 생성
+scwin.comp_init = async function () {
+    // 기존 target / 보조 입력창 있으면 삭제
+    scwin.arrCompID.forEach(function (cID) {
+        let comp = $p.getComponentById(cID);
+        if (comp) {
+            comp.remove();
+        }
+    });
+
+    $c.gcm.createLabel('label="[전제] tabIndex 조건이 양수이면 이전 입력 입력창도 같은 tabIndex 로 생성 (Tab 으로 Fliptoggle 에 바로 이동)\n[절차]\n1. 조건 선택 -> Target 재생성\n2. 이전 입력 입력창 클릭 -> Tab 키를 눌러 가며 결과창 확인\n3. 다음 입력 입력창 클릭 -> Shift+Tab 키를 눌러 가며 결과창 확인\n[확인] Tab 이후 포커스를 받은 요소의 role, tabindex"', '', 'label1');
+
+    let cTabIndex = con_tabIndex.getValue();
+
+    // Tab 출발점 (양수 tabIndex 는 양수 그룹끼리 먼저 순회되므로 같은 값으로 맞춘다)
+    let cListPrev = $c.gcm.createCList({
+        initValue : "이전 입력",
+        tabIndex : (Number(cTabIndex) > 0) ? cTabIndex : "",
+        style : "width:200px; height:30px;",
+    });
+    await $c.gcm.createEmptyInput(cListPrev, '', 'input_prev');
+
+    // 조건 설정 (미설정 옵션은 createCList 가 키를 제외)
+    let properties = {
+        accessibility : con_accessibility.getText(),
+        tabIndex : cTabIndex,
+    };
+
+    let cList = $c.gcm.createCList(properties);
+
+    // comp 생성 함수 호출
+    await $c.gcm.createBasicFlipToggle(cList);
+
+    // Shift+Tab 출발점
+    let cListNext = $c.gcm.createCList({ initValue : "다음 입력", style : "width:200px; height:30px;" });
+    await $c.gcm.createEmptyInput(cListNext, '', 'input_next');
+}
+
+
+
+// 포커스를 가진 요소를 화면 기준 이름으로 변환 (Fliptoggle 안의 요소는 role, tabindex 포함)
+scwin.getFocusName = function (elem) {
+    if (!elem) {
+        return "없음";
+    }
+
+    if (typeof target1 !== 'undefined' && target1.render && target1.render.contains(elem)) {
+        let strName = (elem === target1.render) ? "Fliptoggle 최상위 div"
+                    : elem.classList.contains("w2fliptoggle_mask") ? "Fliptoggle 스위치 div"
+                    : "Fliptoggle 안 " + elem.tagName.toLowerCase();
+
+        let role = elem.hasAttribute("role") ? elem.getAttribute("role") : "없음";
+        let tabindex = elem.hasAttribute("tabindex") ? elem.getAttribute("tabindex") : "없음";
+
+        return strName + "(role=" + role + ", tabindex=" + tabindex + ")";
+    }
+
+    for (let cID in scwin.objDispName) {
+        let comp = $p.getComponentById(cID);
+        if (comp && comp.render && comp.render.contains(elem)) {
+            return scwin.objDispName[cID];
+        }
+    }
+
+    return "테스트 영역 밖";
+}
+
+
+
+// Tab 입력 시작 위치 기록 (테스트 영역에서 누른 Tab 만 출력)
+scwin.handleTabKeydown = function (e) {
+    if (e.key !== "Tab") {
+        return;
+    }
+
+    let strName = scwin.getFocusName(document.activeElement);
+    scwin.tabStart = (strName !== "테스트 영역 밖" && strName !== "없음") ? { name : strName, shift : e.shiftKey } : null;
+}
+
+
+
+// Tab 입력 후 포커스 위치 출력 - validation 1 ~ 4 판정 출력
+scwin.handleTabKeyup = function (e) {
+    if (e.key !== "Tab" || !scwin.tabStart) {
+        return;
+    }
+
+    let objStart = scwin.tabStart;
+    scwin.tabStart = null;
+
+    setTimeout(function () {
+        let strKey = objStart.shift ? "Shift+Tab" : "Tab";
+        wf_body_bottom.getObj("scwin").setReturnValue(objStart.name + " 에서 " + strKey + " -> 포커스 : " + scwin.getFocusName(document.activeElement));
+    }, 0);
+}
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="tabIndex" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_tabIndex" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label>0</xf:label>
+												<xf:value>0</xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label>2</xf:label>
+												<xf:value>2</xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label>-1</xf:label>
+												<xf:value>-1</xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="accessibility" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_accessibility" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>

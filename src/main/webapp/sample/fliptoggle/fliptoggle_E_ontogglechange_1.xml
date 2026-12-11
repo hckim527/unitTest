@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:w2="http://www.inswave.com/websquare"
+	xmlns:xf="http://www.w3.org/2002/xforms">
+	<head meta_screenName="[fliptoggle] ontogglechange" meta_author="InswaveSystems" meta_type="메인">
+		<w2:historyInfo>
+			<w2:history meta_no="01" meta_desc="최초작성" meta_date="20261211" meta_user="InswaveSystems"></w2:history>
+		</w2:historyInfo>
+		<w2:type>COMPONENT</w2:type>
+		<w2:buildDate />
+		<w2:MSA />
+		<xf:model>
+			<w2:dataCollection baseNode="map">
+			</w2:dataCollection>
+			<w2:workflowCollection />
+		</xf:model>
+		<w2:layoutInfo />
+		<w2:publicInfo method="" />
+		<script lazy="false" type="text/javascript"><![CDATA[// 테스트 설명, 유효성 값 설정
+scwin.tData = {
+    "description" : "[fliptoggle > E > ontogglechange]<br/>Fliptoggle 컴포넌트의 On/Off 상태가 변경된 후 발생합니다.",
+    "validation" : [
+        "On/Off 상태가 변경되지 않은 경우엔 이벤트가 발생하지 않습니다.",
+        "useClickToggle='true' 일때 컴포넌트를 클릭하거나 터치한 경우 On/Off 상태가 변경된 후 발생합니다.",
+        "useClickToggle 속성값과 관계없이 토글 버튼을 드래그해서 놓은 경우 On/Off 상태가 변경된 후 발생합니다.",
+        "accessibility='true' 일때 컴포넌트에 포커스가 있는 상태에서 Space 키 또는 Enter 키를 누른 경우 On/Off 상태가 변경된 후 발생합니다.",
+        "toggle(), setValue() 메소드를 실행한 경우 On/Off 상태가 변경된 후 발생합니다.",
+        "이벤트 핸들러에서 getValue() 메소드를 실행하면 변경이 완료된 후의 On/Off 상태에 해당하는 Value 값을 반환합니다."
+    ]
+}
+
+// ontogglechange 발생 횟수 (Target 재생성 시 초기화)
+scwin.eventCount = 0;
+
+
+
+scwin.onpageload = function () {
+    // Global DataList 생성 호출
+    $c.gcm.createCommonDatalist();
+
+    // 정적 select1 초기값 설정 (useClickToggle : true, accessibility : true, index : 미설정, value : Y)
+    //  gdl_boolean 바인딩 항목의 코드값 : 미설정="1" / true="2" / false="3"
+    con_useClickToggle.setValue("2");
+    con_accessibility.setValue("2");
+    par_index.setSelectedIndex(0);
+    par_value.setSelectedIndex(0);
+
+    // comp 초기 생성
+    scwin.comp_init();
+
+    // 테스트 설명, 유효성 생성
+    wf_body_left.getObj("scwin").createValidation(scwin.tData);
+};
+
+
+
+// comp 생성 : 이전 입력 입력창 -> Fliptoggle (On : 사용 / Y, Off : 미사용 / N, 초기 상태 Off)
+scwin.comp_init = async function () {
+    // 기존 target / 보조 입력창 있으면 삭제
+    if (typeof target1 !== 'undefined') {
+        target1.remove();
+    }
+
+    if (typeof input_prev !== 'undefined') {
+        input_prev.remove();
+    }
+
+    $c.gcm.createLabel('label="[전제]\n- On 은 사용 (Value Y), Off 는 미사용 (Value N), 처음에는 Off\n- 발생 횟수는 Target 재생성 시 초기화\n[절차]\n1. Fliptoggle 클릭 (누른 자리에서 움직이지 않고 놓기)\n2. Fliptoggle 의 버튼을 누른 채 반대쪽 끝까지 끌어서 놓기 / 같은 쪽 끝으로 되돌려 놓기\n3. 이전 입력 입력창 클릭 -> Tab -> Space 키 / Enter 키\n4. index, value 선택 -> toggle(index) / setValue(value) 버튼 (현재 상태와 같은 상태로도 실행)\n[확인]\n- ontogglechange 출력 여부와 발생 횟수, 핸들러의 getValue() 값\n- 터치는 개발자 도구의 기기 툴바(터치 기기 에뮬레이션)를 켜고 페이지를 다시 연 뒤 1번 절차로 확인"', '', 'label1');
+
+    scwin.eventCount = 0;
+
+    // Tab 출발점
+    let cListPrev = $c.gcm.createCList({ initValue : "이전 입력", style : "width:200px; height:30px;" });
+    await $c.gcm.createEmptyInput(cListPrev, '', 'input_prev');
+
+    // gdl_boolean 은 getText 로 읽는다 (빈값은 createCList 에서 제외 = 미설정)
+    let properties = {
+        useClickToggle : con_useClickToggle.getText(),
+        accessibility : con_accessibility.getText(),
+    };
+
+    let cList = $c.gcm.createCList(properties);
+    let eList = $c.gcm.createEList(["ontogglechange"], "target1");
+
+    let strTarget = '';
+    strTarget += '<w2:fliptoggle ' + $c.gcm.getNameSpace() + ' ' + cList + ' ' + eList + ' style="width:120px; height:30px; position:relative;">';
+    strTarget += '<w2:on label="사용" value="Y"></w2:on>';
+    strTarget += '<w2:off label="미사용" value="N"></w2:off>';
+    strTarget += '</w2:fliptoggle>';
+
+    scwin.target1 = await $p.dynamicCreate("target1", "fliptoggle", strTarget, $c.gcm.getTestGroup());
+};
+
+
+
+// 상태가 변경된 후 발생 횟수와 핸들러의 getValue() 출력 (validation 1 ~ 6)
+scwin.target1_ontogglechange = function () {
+    scwin.eventCount++;
+    wf_body_bottom.getObj("scwin").setReturnValue("ontogglechange 발생 (" + scwin.eventCount + "회) : getValue() " + target1.getValue());
+};
+
+
+
+// toggle 실행 후 상태 출력 (validation 1, 5) - index 미설정 : 파라미터 생략
+scwin.btn_toggle_onclick = function (e) {
+    let strIndex = par_index.getValue();
+    let strCall;
+
+    if (strIndex === "") {
+        target1.toggle();
+        strCall = "toggle()";
+    } else {
+        target1.toggle(Number(strIndex));
+        strCall = "toggle(" + strIndex + ")";
+    }
+
+    wf_body_bottom.getObj("scwin").setReturnValue(strCall + " 실행 -> getValue() : " + target1.getValue());
+};
+
+
+
+// setValue 실행 후 상태 출력 (validation 1, 5)
+scwin.btn_setValue_onclick = function (e) {
+    let strValue = par_value.getValue();
+
+    target1.setValue(strValue);
+
+    wf_body_bottom.getObj("scwin").setReturnValue("setValue('" + strValue + "') 실행 -> getValue() : " + target1.getValue());
+};
+
+
+
+// 현재 On/Off 상태 출력 (클릭·드래그·키 입력으로 상태가 바뀌지 않은 경우 확인 - validation 1)
+scwin.btn_getValue_onclick = function (e) {
+    wf_body_bottom.getObj("scwin").setReturnValue("현재 값 : " + target1.getValue());
+};
+]]></script>
+	</head>
+	<body ev:onpageload="scwin.onpageload">
+		<xf:group class="tc_body_main" id="" style="display: flex;">
+			<xf:group style="" id="body_left" class="tc_body_left">
+				<w2:wframe id="wf_body_left" src="/frame/page/body_left.xml" style=""></w2:wframe>
+			</xf:group>
+			<xf:group class="tc_body_right" id="body_right" style="">
+				<w2:wframe id="wf_body_top" src="/frame/page/body_top.xml" style=""></w2:wframe>
+				<xf:group id="grp_condition">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group style="" tagname="tr">
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="useClickToggle" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_useClickToggle" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group class="w2tb_th" style="" tagname="th">
+									<w2:textbox class="" id="" label="accessibility" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group class="w2tb_td" style="" tagname="td">
+									<xf:select1 allOption="" appearance="minimal" chooseOption="" id="con_accessibility" ref="" style=""
+										submenuSize="auto">
+										<xf:choices>
+											<xf:itemset nodeset="data:gdl_boolean">
+												<xf:label ref="label"></xf:label>
+												<xf:value ref="value"></xf:value>
+											</xf:itemset>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_sample" src="/frame/page/body_sample.xml" style=""></w2:wframe>
+				<xf:group id="grp_parameter">
+					<xf:group class="tblbox" id="" meta_snippetCategory="05_입출력테이블" meta_snippetKeyComponent="true"
+						meta_snippetName="5_02 2단테이블" style="">
+						<xf:group adaptive="layout" adaptiveThreshold="600" class="w2tb tbl" id="" style="" tagname="table">
+							<w2:attributes>
+								<w2:summary></w2:summary>
+							</w2:attributes>
+							<xf:group tagname="colgroup">
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+								<xf:group style="width:150px;" tagname="col"></xf:group>
+								<xf:group style="" tagname="col"></xf:group>
+							</xf:group>
+							<xf:group tagname="tr" style="">
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="index" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="par_index" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label></xf:label>
+												<xf:value></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[0]]></xf:label>
+												<xf:value><![CDATA[0]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[1]]></xf:label>
+												<xf:value><![CDATA[1]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+								<xf:group tagname="th" class="w2tb_th" style="">
+									<w2:textbox class="" id="" label="value" ref="" style="" userData2=""></w2:textbox>
+								</xf:group>
+								<xf:group tagname="td" class="w2tb_td" style="">
+									<xf:select1 id="par_value" chooseOption="" style="" submenuSize="auto" allOption=""
+										appearance="minimal" ref="">
+										<xf:choices>
+											<xf:item>
+												<xf:label><![CDATA[Y]]></xf:label>
+												<xf:value><![CDATA[Y]]></xf:value>
+											</xf:item>
+											<xf:item>
+												<xf:label><![CDATA[N]]></xf:label>
+												<xf:value><![CDATA[N]]></xf:value>
+											</xf:item>
+										</xf:choices>
+									</xf:select1>
+								</xf:group>
+							</xf:group>
+						</xf:group>
+					</xf:group>
+					<xf:group style="" id="grp_etc">
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_toggle_onclick" id="btn_toggle" label="toggle(index)" style=""></w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_setValue_onclick" id="btn_setValue" label="setValue(value)" style=""></w2:button>
+						<w2:button class="tc_btn_basic" ev:onclick="scwin.btn_getValue_onclick" id="btn_getValue" label="현재 값 확인" style=""></w2:button>
+					</xf:group>
+				</xf:group>
+				<w2:wframe id="wf_body_bottom" src="/frame/page/body_bottom.xml" style=""></w2:wframe>
+			</xf:group>
+		</xf:group>
+	</body>
+</html>
